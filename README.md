@@ -15,20 +15,17 @@ Use **f** to cycle through saved JSONL files in out/. **q** leaves the
 explorer and returns to the menu. The other actions execute the listed
 Make targets, including local verification. They cannot issue a proof receipt.
 
-The optional [Origin opening](https://github.com/abakuc/design-system/tree/e69a81b50029ca1da0d5c9dfdbfd6379c8846644/media/origin/v1)
-uses the Abakuc animation and astronomical score. See the linked credits.
-The four-second dive downloads once (~160 KB). Press any key to skip,
-or **i** on the menu to play the full 37-second opening (~1.1 MB).
-FFmpeg decodes the verified media. FFplay plays audio where available.
-True-colour terminals show the original palette. Set `NO_COLOR=1` for luminance shading. An offline procedural whale replaces the short
-film when the cut or decoder is unavailable.
+The menu opens immediately. Press **i** for the optional four-second
+ASCII whale, then any key to skip. The animation uses printable ASCII
+without colour, video decoding or a network connection. Sound is opt-in.
+`SOUND=1` uses FFplay and caches the checksum-verified short
+[Origin cut and score](https://github.com/abakuc/design-system/tree/e69a81b50029ca1da0d5c9dfdbfd6379c8846644/media/origin/v1)
+on first playback. The full film remains available there.
 
 ```sh
-make -s intro                   # full opening with sound, then exit
-make -s tui SOUND=0             # muted
-make -s tui INTRO=0             # skip startup (also REDUCE_MOTION=1)
-make -s tui INTRO=local         # procedural animation, no media fetch
-make -s tui INTRO=full          # full opening before home
+make -s intro                   # ASCII animation only
+make -s intro SOUND=1           # with the short soundtrack
+make -s tui INTRO=1             # play before home unless REDUCE_MOTION=1
 make -s explore GRAPHS=1        # directly open the selected trace
 ```
 
