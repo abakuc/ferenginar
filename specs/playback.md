@@ -36,3 +36,9 @@ validity. Only the Go host's compared bytes may replace an open run.
 On success start at game one without old filters or playback. A refusal
 or cancellation retains the current file and selection. Home selection
 changes the target for the next action without launching a command.
+
+The manual opens beside the dashboard on the section for the active view.
+While focused it consumes navigation and dismissal keys. Neither scrolling
+nor closing it changes the selected game, journal event or playback index.
+Narrow layouts keep the current selection and positions visible. During
+playback the compact view uses the same event prefix as the full dashboard.

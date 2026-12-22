@@ -1,6 +1,7 @@
 mod dive;
 mod home;
 mod library;
+mod manual;
 mod play;
 use play::Playback;
 mod data;
@@ -24,8 +25,15 @@ struct App {
 }
 
 impl App {
-    fn open_panel(&mut self, key: Key) -> Option<library::Panel> {
-        let panel = library::Panel::open(key, &self.file)?;
+    fn open_panel(&mut self, key: Key) -> Option<library::Overlay> {
+        let topic = if self.playback.is_some() {
+            "PLAYBACK"
+        } else if self.journal {
+            "JOURNAL"
+        } else {
+            "EXPLORER"
+        };
+        let panel = library::Overlay::open(key, &self.file, topic)?;
         if let Some(playback) = &mut self.playback {
             playback.playing = false;
         }
@@ -150,7 +158,7 @@ fn main() -> io::Result<()> {
         return Err(io::Error::other("Run make tui in an interactive terminal"));
     }
     let mut run = data::read(io::stdin().lock())?;
-    let mut panel: Option<library::Panel> = None;
+    let mut panel: Option<library::Overlay> = None;
     let mut terminal = ratatui::try_init()?;
     let result = (|| {
         let mut app = App {
@@ -162,9 +170,8 @@ fn main() -> io::Result<()> {
             ..Default::default()
         };
         loop {
-            terminal.draw(|frame| match &panel {
-                Some(p) => p.draw(frame),
-                None => view::draw(frame, &app, &run),
+            terminal.draw(|frame| {
+                library::Overlay::draw(panel.as_ref(), frame, |f, a| view::draw(f, a, &app, &run))
             })?;
             if let Some(p) = app.playback.as_mut().filter(|p| p.playing) {
                 if !event::poll(p.interval())? {
@@ -174,6 +181,12 @@ fn main() -> io::Result<()> {
             }
             if let Input::Key(k) = event::read()? {
                 if k.kind == KeyEventKind::Release {
+                    continue;
+                }
+                if k.code == Key::Char('q')
+                    && matches!(panel, Some(crate::library::Overlay::Help(_)))
+                {
+                    panel = None;
                     continue;
                 }
                 if k.code == Key::Char('q')
@@ -187,8 +200,8 @@ fn main() -> io::Result<()> {
                     } else if let Some(file) = p.key(k.code, terminal.size()?.height) {
                         if app.switch_trace(&mut run, file).is_ok() {
                             panel = None;
-                        } else {
-                            p.error = true;
+                        } else if let library::Overlay::Files(list) = p {
+                            list.error = true;
                         }
                     }
                 } else if let Some(p) = app.open_panel(k.code) {
@@ -224,13 +237,43 @@ mod tests {
     }
     fn screen(app: &App, r: &Run, w: u16, h: u16) -> String {
         let mut term = Terminal::new(TestBackend::new(w, h)).unwrap();
-        term.draw(|f| view::draw(f, app, r)).unwrap();
+        term.draw(|f| view::draw(f, f.area(), app, r)).unwrap();
         term.backend()
             .buffer()
             .content
             .iter()
             .map(|cell| cell.symbol())
             .collect()
+    }
+    #[test]
+    fn manual_keeps_dashboard_and_opens_the_current_topic() {
+        let run = data::read(fixture().as_bytes()).unwrap();
+        let mut app = App::default();
+        for (key, topic) in [
+            (Key::Home, "EXPLORER"),
+            (Key::Char('a'), "JOURNAL"),
+            (Key::Char('g'), "PLAYBACK"),
+        ] {
+            app.key(key, &run);
+            let help = app.open_panel(Key::Char('?'));
+            for width in [80, 132] {
+                let mut term = Terminal::new(TestBackend::new(width, 24)).unwrap();
+                term.draw(|f| {
+                    library::Overlay::draw(help.as_ref(), f, |f, a| view::draw(f, a, &app, &run))
+                })
+                .unwrap();
+                let text: String = term
+                    .backend()
+                    .buffer()
+                    .content
+                    .iter()
+                    .map(|c| c.symbol())
+                    .collect();
+                assert!(text.contains("Seed 42") && text.contains("FERENGINAR(1)"));
+                assert!(text.contains(&format!("←  {topic}  →")));
+                assert!(!text.contains("Resize"));
+            }
+        }
     }
     #[test]
     fn help_pauses_and_failed_switch_preserves_selection() {
