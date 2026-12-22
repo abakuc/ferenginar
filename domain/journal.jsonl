@@ -1,0 +1,8 @@
+{"game":1,"index":0,"kind":"issue","site":0,"from":0,"to":1,"amount":"1000000000"}
+{"game":1,"index":1,"kind":"issue","site":0,"from":0,"to":2,"amount":"1000000000"}
+{"game":1,"index":2,"kind":"issue","site":0,"from":0,"to":3,"amount":"1000000000"}
+{"game":1,"index":3,"kind":"issue","site":0,"from":0,"to":4,"amount":"1000000000"}
+{"game":1,"index":4,"kind":"purchase","site":2,"from":1,"to":0,"amount":"300000000"}
+{"game":1,"index":5,"kind":"purchase","site":1,"from":2,"to":0,"amount":"300000000"}
+{"game":1,"index":6,"kind":"purchase","site":4,"from":3,"to":0,"amount":"300000000"}
+{"game":1,"index":7,"kind":"purchase","site":3,"from":4,"to":0,"amount":"300000000"}

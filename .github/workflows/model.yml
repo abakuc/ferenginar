@@ -19,6 +19,7 @@ jobs:
           set -euo pipefail
           rustup toolchain install 1.85.1 --profile minimal --component rustfmt,clippy --target wasm32-unknown-unknown
           make verify
+          (cd domain && go test -mod=readonly -race ./...)
       - name: Record and replay a bounded model on a fresh process
         run: |
           set -euo pipefail
@@ -27,6 +28,7 @@ jobs:
           if LATINUM_URL=https://example.invalid make simulate MODE=model; then exit 1; fi
           /usr/bin/time -v -o out/resources.txt ./out/market -mode model -seed 42 -games 4 -turns 500 -file out/market.jsonl
           ./out/market -mode replay -file out/market.jsonl
+          sed -n '2,9p' out/market.jsonl | cmp domain/journal.jsonl -
           git rev-parse HEAD >out/commit
           rustc --version >out/tools
           go version >>out/tools

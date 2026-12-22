@@ -1,0 +1,19 @@
+apiVersion: latinum/v1
+kind: DomainPackage
+metadata: {name: ferenginar, version: 1.0.0}
+entities:
+  game: {fields: {reference: {type: string, required: true}}}
+  player: {fields: {reference: {type: string, required: true}}}
+  property: {fields: {reference: {type: string, required: true}}}
+  title: {fields: {reference: {type: string, required: true}}}
+  obligation: {fields: {reference: {type: string, required: true}}}
+relationships:
+  - {from: game, to: player, cardinality: one-to-many}
+  - {from: game, to: property, cardinality: one-to-many}
+  - {from: property, to: title, cardinality: one-to-one}
+  - {from: player, to: title, cardinality: one-to-many}
+  - {from: player, to: obligation, cardinality: many-to-many}
+  - {from: property, to: obligation, cardinality: one-to-many}
+accountTemplates:
+  - {name: treasury, entity: game}
+  - {name: participant, entity: player}
