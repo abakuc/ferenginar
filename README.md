@@ -17,14 +17,17 @@ Make targets, including local verification. They cannot issue a proof receipt.
 
 The menu opens immediately. Press **i** for the optional six-second
 ASCII sequence. A dot becomes a brain, a whale dives and butterflies appear.
-Press any key to skip. The animation uses printable ASCII
+The butterflies stay on screen with the Abakuc message, build version,
+Git revision and links. Press any key during playback to jump to this screen,
+then press again to continue. From home, **v** opens it without motion or sound. The animation uses printable ASCII
 without colour, video decoding or a network connection. Sound is opt-in.
 `SOUND=1` uses FFplay and caches the checksum-verified short
 [Origin cut and score](https://github.com/abakuc/design-system/tree/e69a81b50029ca1da0d5c9dfdbfd6379c8846644/media/origin/v1)
 on first playback. The full film remains available there.
 
 ```sh
-make -s intro                   # ASCII animation only
+make -s intro                   # ASCII opening and version screen
+make -s version                 # print build details and exit
 make -s intro SOUND=1           # with the short soundtrack
 make -s tui INTRO=1             # play before home unless REDUCE_MOTION=1
 make -s explore GRAPHS=1        # directly open the selected trace
