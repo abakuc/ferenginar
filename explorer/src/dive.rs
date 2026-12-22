@@ -1,4 +1,4 @@
-//! Six seconds of plain ASCII. The optional soundtrack never supplies pixels.
+//! Six seconds of coloured ASCII. The optional soundtrack never supplies pixels.
 use crossterm::event::{self, Event, KeyEventKind};
 use ratatui::prelude::*;
 use std::{
@@ -71,7 +71,83 @@ pub fn version() -> [String; 6] {
     ]
 }
 
-fn draw(f: &mut Frame, t: usize) {
+// ASCII interpretation of the design system's Abakuc quantum mark.
+const LIGHT: &str = r#"             .-==-.
+           .' .-.. `.
+         .'/.'    `. \
+       .'/.'        `.\`.
+    .-'.-'            `-.`-.
+..--='                   `=--.."#;
+const CYAN: Color = Color::Rgb(25, 217, 245);
+const BLUE: Color = Color::Rgb(63, 156, 255);
+const GOLD: Color = Color::Rgb(244, 182, 77);
+const ICE: Color = Color::Rgb(180, 222, 255);
+
+fn draw(f: &mut Frame, t: usize, colour: bool) {
+    layout(f, t);
+    let a = f.area();
+    if !colour || a.width < WIDTH || a.height < 18 {
+        return;
+    }
+    let buf = f.buffer_mut();
+    let left = (a.width - WIDTH) / 2;
+    let top = (a.height - 18) / 2;
+    for y in 0..17 {
+        for x in 0..WIDTH {
+            let cell = &mut buf[(left + x, top + y)];
+            let ch = cell.symbol();
+            if ch == " " {
+                continue;
+            }
+            let ink = match (t, y) {
+                (_, 16) => ICE,
+                (0..=8, _) => {
+                    if t < 5 {
+                        CYAN
+                    } else {
+                        GOLD
+                    }
+                }
+                (9..=25, _) => match ch {
+                    "*" => GOLD,
+                    "|" => ICE,
+                    _ if x < 24 => CYAN,
+                    _ => BLUE,
+                },
+                (26..=52, 10) => {
+                    if ch == "~" {
+                        BLUE
+                    } else {
+                        CYAN
+                    }
+                }
+                (26..=52, _) => match ch {
+                    "o" => GOLD,
+                    _ if y < 6 => ICE,
+                    _ => CYAN,
+                },
+                (53..=65, _) => match ch {
+                    "*" | "i" | "o" => GOLD,
+                    _ if x < 24 => CYAN,
+                    _ => GOLD,
+                },
+                (_, 0..=5) => match x {
+                    0..=16 => CYAN,
+                    17..=22 => BLUE,
+                    23..=25 => ICE,
+                    26..=30 => Color::Rgb(255, 212, 138),
+                    _ => GOLD,
+                },
+                (_, 10) => GOLD,
+                (_, 13..=14) => CYAN,
+                _ => ICE,
+            };
+            cell.set_fg(ink);
+        }
+    }
+}
+
+fn layout(f: &mut Frame, t: usize) {
     let a = f.area();
     let buf = f.buffer_mut();
     let text = |buf: &mut Buffer, row: u16, s: &str| {
@@ -134,8 +210,8 @@ fn draw(f: &mut Frame, t: usize) {
                 buf[(left + i, top + 10)].set_char(wave[(i as usize + t / 3) % wave.len()] as char);
             }
         }
-        _ => {
-            let age = (t.min(FRAMES - 1) - 53) as u16;
+        53..=65 => {
+            let age = (t - 53) as u16;
             let wings = if age % 6 < 4 { WINGS } else { FOLDED };
             sprite(buf, wings, 18, 5 - age / 4);
             if age >= 3 {
@@ -144,8 +220,19 @@ fn draw(f: &mut Frame, t: usize) {
                 sprite(buf, small, 14 - spread, 7 - spread / 3);
                 sprite(buf, small, 31 + spread, 8 - spread / 3);
             }
+        }
+        _ => {
+            // Reveal the wave from the centre before holding the complete mark.
+            let radius = (t - 65) * 3;
+            for (y, line) in LIGHT.lines().enumerate() {
+                for (x, ch) in line.chars().enumerate() {
+                    if x.abs_diff(15) <= radius {
+                        buf[(left + 8 + x as u16, top + y as u16)].set_char(ch);
+                    }
+                }
+            }
             let lines = version();
-            let title = top + 12 - age.saturating_sub(13);
+            let title = top + 7;
             text(buf, title, &lines[0]);
             text(buf, title + 1, &lines[1]);
             if finale {
@@ -202,6 +289,10 @@ fn soundtrack() -> Option<Child> {
         .ok()
 }
 pub fn show(term: &mut ratatui::DefaultTerminal) -> io::Result<()> {
+    let colour = env::var_os("NO_COLOR").is_none_or(|v| v.is_empty());
+    if env::var("REDUCE_MOTION").as_deref() == Ok("1") {
+        return card(term, colour);
+    }
     let audio = Audio(soundtrack());
     let start = Instant::now();
     loop {
@@ -209,7 +300,7 @@ pub fn show(term: &mut ratatui::DefaultTerminal) -> io::Result<()> {
         if t >= FRAMES {
             break;
         }
-        term.draw(|f| draw(f, t))?;
+        term.draw(|f| draw(f, t, colour))?;
         let deadline = Duration::from_secs_f64((t + 1) as f64 / 12.);
         if event::poll(deadline.saturating_sub(start.elapsed()))? {
             if let Event::Key(k) = event::read()? {
@@ -220,12 +311,12 @@ pub fn show(term: &mut ratatui::DefaultTerminal) -> io::Result<()> {
         }
     }
     drop(audio);
-    card(term)
+    card(term, colour)
 }
 
-pub fn card(term: &mut ratatui::DefaultTerminal) -> io::Result<()> {
+fn card(term: &mut ratatui::DefaultTerminal, colour: bool) -> io::Result<()> {
     loop {
-        term.draw(|f| draw(f, FRAMES))?;
+        term.draw(|f| draw(f, FRAMES, colour))?;
         if matches!(event::read()?, Event::Key(k) if k.kind == KeyEventKind::Press) {
             return Ok(());
         }
@@ -246,11 +337,25 @@ pub fn standalone() -> io::Result<()> {
 mod tests {
     use super::*;
     #[test]
+    fn every_scene_has_colour_and_the_mark_runs_from_cyan_to_gold() {
+        let mut term = Terminal::new(ratatui::backend::TestBackend::new(48, 18)).unwrap();
+        for t in 0..=FRAMES {
+            term.draw(|f| draw(f, t, true)).unwrap();
+            let buf = term.backend().buffer();
+            assert!(buf.content.iter().any(|c| c.fg != Color::Reset));
+            if t == FRAMES {
+                assert_eq!(buf[(8, 5)].fg, CYAN);
+                assert_eq!(buf[(37, 5)].fg, GOLD);
+                assert_eq!(buf[(21, 0)].fg, BLUE);
+            }
+        }
+    }
+    #[test]
     fn frames_are_printable_ascii_and_fit() {
         for (w, h) in [(12, 2), (48, 18), (80, 24), (132, 44)] {
             let mut term = Terminal::new(ratatui::backend::TestBackend::new(w, h)).unwrap();
             for t in 0..=FRAMES {
-                term.draw(|f| draw(f, t)).unwrap();
+                term.draw(|f| draw(f, t, false)).unwrap();
                 let b = term.backend().buffer();
                 assert!(b.content.iter().all(|c| c
                     .symbol()
@@ -275,8 +380,10 @@ mod tests {
                     9..=25 => assert!(s.contains(".----.")),
                     26..=35 => assert!(s.contains("o    _______")),
                     36..=42 => assert!(s.contains("----.._____")),
-                    53.. => {
-                        assert!(s.contains("(*)"));
+                    53..=65 => assert!(s.contains("(*)")),
+                    66.. => {
+                        assert!(s.contains(".-==-."));
+                        assert!(!s.contains("(*)"));
                         assert!(s.contains("shapes light into living systems"));
                     }
                     _ => (),

@@ -117,12 +117,15 @@ impl App {
     }
 }
 fn main() -> io::Result<()> {
-    if std::env::args_os().nth(1).is_some_and(|s| s == "--version") {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|s| s == "--version" || s == "--intro")
+    {
+        if io::stdout().is_terminal() && io::stdin().is_terminal() {
+            return dive::standalone();
+        }
         println!("{}", dive::version().join("\n"));
         return Ok(());
-    }
-    if std::env::args_os().nth(1).is_some_and(|s| s == "--intro") {
-        return dive::standalone();
     }
     if std::env::args_os().nth(1).is_some_and(|s| s == "--home") {
         return home::run();
