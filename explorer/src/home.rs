@@ -304,7 +304,7 @@ impl Home {
             row(16, self.status.as_str().fg(GOLD).into());
             row(
                 18,
-                "↑↓ move   Enter open   f next trace   i full intro   q quit"
+                "↑↓ move   Enter open   f next trace   i ASCII intro   q quit"
                     .fg(PALE)
                     .into(),
             )
@@ -317,13 +317,13 @@ pub fn run() -> io::Result<()> {
     }
     let mut home = Home::new();
     let mut intro =
-        env::var("INTRO").as_deref() != Ok("0") && env::var("REDUCE_MOTION").as_deref() != Ok("1");
+        env::var("INTRO").as_deref() == Ok("1") && env::var("REDUCE_MOTION").as_deref() != Ok("1");
     loop {
         let mut term = ratatui::try_init()?;
         let action = (|| -> io::Result<bool> {
             if intro {
                 intro = false;
-                if let Err(e) = dive::show(&mut term, env::var("INTRO").as_deref() == Ok("full")) {
+                if let Err(e) = dive::show(&mut term) {
                     home.status = e.to_string()
                 }
             }
@@ -341,7 +341,7 @@ pub fn run() -> io::Result<()> {
                     return Ok(false);
                 }
                 if k.code == Key::Char('i') && home.field.is_none() {
-                    if let Err(e) = dive::show(&mut term, true) {
+                    if let Err(e) = dive::show(&mut term) {
                         home.status = e.to_string()
                     }
                     continue;

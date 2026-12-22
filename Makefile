@@ -18,7 +18,6 @@ replay: build
 	./out/market -mode replay -file "$$FILE" $(HUMAN_FLAG)
 report: build
 	@./out/market -mode report -file "$$FILE"
-intro: INTRO = full
 export INTRO SOUND REDUCE_MOTION
 tui explore intro: build
 ifeq ($(GRAPHS),1)
