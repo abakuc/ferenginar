@@ -1,0 +1,87 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { sealed | paused | playing | ended }
+entity Viewer {
+    stage: Stage
+    matched: Flag
+    aligned: Flag
+}
+given { item: Viewer }
+rule Open {
+    when: Open(compared, prefix)
+    requires: item.stage = sealed
+    requires: compared = yes
+    requires: prefix = yes
+    ensures: item.stage = paused
+    ensures: item.matched = compared
+    ensures: item.aligned = prefix
+}
+rule Play {
+    when: Play(prefix)
+    requires: item.stage = paused
+    requires: prefix = yes
+    ensures: item.stage = playing
+    ensures: item.matched = item.matched
+    ensures: item.aligned = prefix
+}
+rule Pause {
+    when: Pause(prefix)
+    requires: item.stage = playing
+    requires: prefix = yes
+    ensures: item.stage = paused
+    ensures: item.matched = item.matched
+    ensures: item.aligned = prefix
+}
+rule Tick {
+    when: Tick(prefix)
+    requires: item.stage = playing
+    requires: prefix = yes
+    ensures: item.stage = playing
+    ensures: item.matched = item.matched
+    ensures: item.aligned = prefix
+}
+rule Seek {
+    when: Seek(prefix)
+    requires: item.stage = paused
+    requires: prefix = yes
+    ensures: item.stage = paused
+    ensures: item.matched = item.matched
+    ensures: item.aligned = prefix
+}
+rule Finish {
+    when: Finish(prefix)
+    requires: item.stage = playing
+    requires: prefix = yes
+    ensures: item.stage = ended
+    ensures: item.matched = item.matched
+    ensures: item.aligned = prefix
+}
+rule Restart {
+    when: Restart(prefix)
+    requires: item.stage = ended
+    requires: prefix = yes
+    ensures: item.stage = paused
+    ensures: item.matched = item.matched
+    ensures: item.aligned = prefix
+}
+invariant Compared {
+    item.stage = sealed or item.matched = yes
+}
+invariant NoMixedFrames {
+    item.stage = sealed or item.aligned = yes
+}
+surface Playback {
+    facing view: Viewer
+    exposes:
+        view.stage
+        view.matched
+        view.aligned
+    provides:
+        Open(compared: Flag, prefix: Flag)
+        Play(prefix: Flag)
+        Pause(prefix: Flag)
+        Tick(prefix: Flag)
+        Seek(prefix: Flag)
+        Finish(prefix: Flag)
+        Restart(prefix: Flag)
+}

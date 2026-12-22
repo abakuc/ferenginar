@@ -10,3 +10,12 @@ The finite state records one site through one acquisition and one rent.
 It assumes checked inputs. It cannot prove the Rust generator, monetary
 arithmetic, delivery, operating system scheduling or a deployed system.
 A successful replay is comparison evidence only.
+
+## Explorer and playback
+
+The second entry models a sealed viewer, paused inspection, running ticks
+and completion. Eight negative controls remove comparison or prefix guards.
+Run the same protected finite gate on both entries. The two self-transitions
+(Tick and Seek) intentionally abstract away the actual event number.
+See [the contract](../specs/playback.md) for assumptions and concrete tests.
+This model was added after the original static explorer and before playback.
