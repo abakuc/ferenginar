@@ -1,4 +1,5 @@
-//! Six seconds of coloured ASCII. The optional soundtrack never supplies pixels.
+//! Origin in coloured ASCII. The optional soundtrack never supplies pixels.
+mod story;
 use crossterm::event::{self, Event, KeyEventKind};
 use ratatui::prelude::*;
 use std::{
@@ -27,16 +28,6 @@ const SURFACE: &str = r#"   __
    /_.-'        '---.    .---------'
                      \  /
                       \/"#;
-const WINGS: &str = r#".--.   .--.
-\   \|/   /
- `--(*)--'
- /.-/|\-.\
- '-'   '-'"#;
-const FOLDED: &str = r#"   .   .
-   |\|/|
-    (*)
-   ./|\.
-   '   '"#;
 const DIVING: &str = r#"   __
    \ `-.          /\
     '.  '-.______/  '----.._____
@@ -56,7 +47,8 @@ const FLUKES: &str = r#"          __                      __
                    |      |
                   /        \"#;
 const WIDTH: u16 = 48;
-const FRAMES: usize = 72;
+const FRAMES: usize = 222;
+const CARD: usize = 209;
 
 pub fn version() -> [String; 6] {
     let version = option_env!("FERENGINAR_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"));
@@ -84,7 +76,7 @@ const GOLD: Color = Color::Rgb(244, 182, 77);
 const ICE: Color = Color::Rgb(180, 222, 255);
 
 fn draw(f: &mut Frame, t: usize, colour: bool) {
-    layout(f, t);
+    layout(f, t, colour);
     let a = f.area();
     if !colour || a.width < WIDTH || a.height < 18 {
         return;
@@ -95,42 +87,11 @@ fn draw(f: &mut Frame, t: usize, colour: bool) {
     for y in 0..17 {
         for x in 0..WIDTH {
             let cell = &mut buf[(left + x, top + y)];
-            let ch = cell.symbol();
-            if ch == " " {
+            if cell.symbol() == " " || (t < CARD && y < 16) {
                 continue;
             }
             let ink = match (t, y) {
                 (_, 16) => ICE,
-                (0..=8, _) => {
-                    if t < 5 {
-                        CYAN
-                    } else {
-                        GOLD
-                    }
-                }
-                (9..=25, _) => match ch {
-                    "*" => GOLD,
-                    "|" => ICE,
-                    _ if x < 24 => CYAN,
-                    _ => BLUE,
-                },
-                (26..=52, 10) => {
-                    if ch == "~" {
-                        BLUE
-                    } else {
-                        CYAN
-                    }
-                }
-                (26..=52, _) => match ch {
-                    "o" => GOLD,
-                    _ if y < 6 => ICE,
-                    _ => CYAN,
-                },
-                (53..=65, _) => match ch {
-                    "*" | "i" | "o" => GOLD,
-                    _ if x < 24 => CYAN,
-                    _ => GOLD,
-                },
                 (_, 0..=5) => match x {
                     0..=16 => CYAN,
                     17..=22 => BLUE,
@@ -147,7 +108,7 @@ fn draw(f: &mut Frame, t: usize, colour: bool) {
     }
 }
 
-fn layout(f: &mut Frame, t: usize) {
+fn layout(f: &mut Frame, t: usize, colour: bool) {
     let a = f.area();
     let buf = f.buffer_mut();
     let text = |buf: &mut Buffer, row: u16, s: &str| {
@@ -171,77 +132,22 @@ fn layout(f: &mut Frame, t: usize) {
     }
     let left = (a.width - WIDTH) / 2;
     let top = (a.height - 18) / 2;
-    // In a 48 x 11 stage the whale and both outer butterflies fit even
-    // when the terminal is resized mid-frame.
-    let sprite = |buf: &mut Buffer, art: &str, x: u16, y: u16| {
-        for (j, s) in art.lines().enumerate() {
-            let row = y + j as u16;
-            if row < 10 {
-                buf.set_string(left + x, top + row, s, Style::default());
-            }
+    if t < CARD {
+        story::render(buf, left, top, t, colour);
+    } else {
+        for (j, line) in LIGHT.lines().enumerate() {
+            buf.set_string(left + 8, top + j as u16, line, Style::default());
         }
-    };
-    match t {
-        0..=8 => {
-            let spark = match t {
-                0..=4 => ".",
-                5..=6 => "o",
-                _ => "*",
-            };
-            text(buf, top + 5, spark);
-        }
-        9..=25 => {
-            sprite(buf, BRAIN, 10, 0);
-            // Paired pulses travel across the folds.
-            let (x, y) = [(4, 4), (7, 3), (10, 2), (11, 4), (9, 6), (6, 7)][(t - 9) / 3];
-            for dx in [x, 27 - x] {
-                buf[(left + 10 + dx, top + y)].set_char('*');
+        let lines = version();
+        let title = top + 7;
+        text(buf, title, &lines[0]);
+        text(buf, title + 1, &lines[1]);
+        if finale {
+            for (i, row) in [(2, 10), (3, 11), (4, 13), (5, 14)] {
+                text(buf, top + row, &lines[i]);
             }
-        }
-        26..=52 => {
-            let (art, x, y) = match t {
-                26..=35 => (SURFACE, ((t - 26) / 3) as u16, 2),
-                36..=42 => (DIVING, 3, ((t - 36) / 2 + 1) as u16),
-                _ => (FLUKES, 0, (t - 43) as u16),
-            };
-            sprite(buf, art, x, y);
-            let wave = b"~  .  ~   . ";
-            for i in 0..WIDTH {
-                buf[(left + i, top + 10)].set_char(wave[(i as usize + t / 3) % wave.len()] as char);
-            }
-        }
-        53..=65 => {
-            let age = (t - 53) as u16;
-            let wings = if age % 6 < 4 { WINGS } else { FOLDED };
-            sprite(buf, wings, 18, 5 - age / 4);
-            if age >= 3 {
-                let spread = (age - 3).min(12);
-                let small = if age % 4 < 2 { r"\o/" } else { r">i<" };
-                sprite(buf, small, 14 - spread, 7 - spread / 3);
-                sprite(buf, small, 31 + spread, 8 - spread / 3);
-            }
-        }
-        _ => {
-            // Reveal the wave from the centre before holding the complete mark.
-            let radius = (t - 65) * 3;
-            for (y, line) in LIGHT.lines().enumerate() {
-                for (x, ch) in line.chars().enumerate() {
-                    if x.abs_diff(15) <= radius {
-                        buf[(left + 8 + x as u16, top + y as u16)].set_char(ch);
-                    }
-                }
-            }
-            let lines = version();
-            let title = top + 7;
-            text(buf, title, &lines[0]);
-            text(buf, title + 1, &lines[1]);
-            if finale {
-                for (i, row) in [(2, 10), (3, 11), (4, 13), (5, 14)] {
-                    text(buf, top + row, &lines[i]);
-                }
-                text(buf, top + 16, "[ any key to continue ]");
-                return;
-            }
+            text(buf, top + 16, "[ any key to continue ]");
+            return;
         }
     }
     if t >= 9 {
@@ -263,7 +169,7 @@ fn soundtrack() -> Option<Child> {
         return None;
     }
     if !Command::new("bash")
-        .args(["explorer/media.sh", "dive"])
+        .args(["explorer/media.sh", "terminal"])
         .status()
         .ok()?
         .success()
@@ -279,8 +185,8 @@ fn soundtrack() -> Option<Child> {
             "-volume",
             "65",
             "-af",
-            "atempo=0.666667",
-            "out/dive.mp4",
+            "atempo=2",
+            "out/terminal.mp4",
         ])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -377,11 +283,11 @@ mod tests {
                 }
                 match t {
                     0 => assert_eq!(s.trim(), "."),
-                    9..=25 => assert!(s.contains(".----.")),
-                    26..=35 => assert!(s.contains("o    _______")),
-                    36..=42 => assert!(s.contains("----.._____")),
-                    53..=65 => assert!(s.contains("(*)")),
-                    66.. => {
+                    53..=80 => assert!(s.contains(".----.")),
+                    96..=125 => assert!(s.contains("o    _______")),
+                    126..=150 => assert!(s.contains("+-------+")),
+                    183..=195 => assert!(s.matches(">i<").count() >= 10),
+                    CARD.. => {
                         assert!(s.contains(".-==-."));
                         assert!(!s.contains("(*)"));
                         assert!(s.contains("shapes light into living systems"));
