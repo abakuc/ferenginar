@@ -21,7 +21,7 @@ const PALETTE: [Color; 5] = [
     Color::LightBlue,
     Color::LightGreen,
 ];
-const NAMES: [&str; 5] = ["Treasury", "P1", "P2", "P3", "P4"];
+use crate::play::{Playback, NAMES};
 
 fn panel(f: &mut Frame, area: Rect, title: String, active: bool) -> Rect {
     let block = Block::default()
@@ -64,7 +64,9 @@ pub fn draw(f: &mut Frame, app: &App, r: &Run) {
         );
         return;
     }
-    let Some([top, path, upper, lower, keys, note, extra]) = panels(area, app.journal) else {
+    let Some([top, path, upper, lower, keys, note, extra]) =
+        panels(area, app.journal && app.playback.is_none())
+    else {
         f.render_widget(
             Paragraph::new("Gooey layout unavailable · q quit").fg(GOLD),
             area,
@@ -83,6 +85,39 @@ pub fn draw(f: &mut Frame, app: &App, r: &Run) {
         ]),
         false,
     );
+    if let Some(p) = &app.playback {
+        playback(f, path, upper, p, app.game, g.events.len());
+        if app.matrix {
+            matrix(f, lower, &p.prefix, None);
+            if !extra.is_empty() {
+                chart(f, extra, &p.prefix, None)
+            }
+        } else {
+            chart(f, lower, &p.prefix, None);
+            if !extra.is_empty() {
+                matrix(f, extra, &p.prefix, None)
+            }
+        }
+        line(
+            f,
+            keys,
+            0,
+            " Space play/pause  ←→ step  +/- speed  Home/End  m flows  Esc back  q quit"
+                .fg(ICE)
+                .into(),
+            false,
+        );
+        line(
+            f,
+            note,
+            0,
+            " Recorded model · source revision excluded · scale 7 · no ledger"
+                .fg(MUTED)
+                .into(),
+            false,
+        );
+        return;
+    }
     let stage = if app.journal {
         2
     } else if app.account.is_some() {
@@ -136,9 +171,9 @@ pub fn draw(f: &mut Frame, app: &App, r: &Run) {
         keys,
         0,
         if app.journal {
-            " ↑↓ move   ← back   a all   d declines   n/p game   q quit"
+            " ↑↓ move  ← back  a all  d declines  g playback  n/p game  q quit"
         } else {
-            " ↑↓ move  ↵ open  ← back  a all  d declines  m flows  n/p game  q quit"
+            " ↑↓ move  ↵ open  ← back  a all  d declines  m flows  g playback  q quit"
         }
         .fg(ICE)
         .into(),
@@ -241,7 +276,7 @@ fn chart(f: &mut Frame, area: Rect, g: &Market, account: Option<usize>) {
         f,
         area,
         format!(
-            "POSITION HISTORY   /   Game net {}   ·   final values at right",
+            "POSITION HISTORY   /   Game net {}   ·   current values at right",
             units(g.positions.iter().sum())
         ),
         false,
@@ -522,4 +557,111 @@ fn gooey_reflows_modules() {
         }
         assert_eq!(boxes[5].bottom(), h);
     }
+}
+
+fn playback(f: &mut Frame, path: Rect, upper: Rect, p: &Playback, game: usize, total: usize) {
+    let g = &p.prefix;
+    let i = p.index();
+    let e = &g.events[i];
+    let state = if p.playing {
+        "PLAYING"
+    } else if i + 1 == total {
+        "END"
+    } else {
+        "PAUSED"
+    };
+    let turn = if i < 4 {
+        "Issuance".into()
+    } else {
+        format!("Turn {}", i - 4)
+    };
+    line(
+        f,
+        path,
+        1,
+        Line::from(vec![
+            format!(" {state} ").bg(GOLD).fg(BG).bold(),
+            format!(
+                "  Game {}   ·   Event {i}/{}   ·   {turn}   ·   {} events/s",
+                game + 1,
+                total - 1,
+                p.rate()
+            )
+            .fg(TEXT),
+        ]),
+        false,
+    );
+    let title = if e.site == 0 {
+        "ISSUANCE".into()
+    } else {
+        format!(
+            "SITE {}   /   Owner {}",
+            e.site,
+            NAMES[g.owners[e.site - 1]]
+        )
+    };
+    let a = panel(f, upper, format!("{title}   ·   Recorded action"), true);
+    let done = a.width as usize * (i + 1) / total;
+    line(
+        f,
+        a,
+        0,
+        Line::from(vec![
+            "━".repeat(done).fg(ICE),
+            "─".repeat(a.width as usize - done).fg(EDGE),
+        ]),
+        false,
+    );
+    for (y, s) in p.diagram.lines().take(3).enumerate() {
+        line(
+            f,
+            a,
+            y as u16 + 1,
+            format!("   {s}")
+                .fg(if e.kind == Kind::Decline { GOLD } else { ICE })
+                .into(),
+            false,
+        );
+    }
+    let [_, buy, rent, stay, decline] = g.counts;
+    line(
+        f,
+        a,
+        4,
+        format!("   Purchased {buy}   ·   Rent {rent}   ·   Stays {stay}   ·   Declined {decline}")
+            .fg(TEXT)
+            .into(),
+        false,
+    );
+    let mut sites = String::from("   Titles   ");
+    for (s, &owner) in g.owners.iter().enumerate() {
+        sites.push_str(&format!(
+            " {} → {:<4}  ",
+            s + 1,
+            if owner == 0 { "—" } else { NAMES[owner] }
+        ));
+    }
+    line(f, a, 5, sites.fg(MUTED).into(), false);
+    let before = if i == 0 {
+        [0; 5]
+    } else {
+        g.events[i - 1].after
+    };
+    line(
+        f,
+        a,
+        6,
+        format!(
+            "   {}  {} → {}       {}  {} → {}",
+            NAMES[e.from],
+            units(before[e.from]),
+            units(e.after[e.from]),
+            NAMES[e.to],
+            units(before[e.to]),
+            units(e.after[e.to])
+        )
+        .fg(GOLD)
+        .into(),
+        false,
+    );
 }

@@ -19,12 +19,21 @@ replay: build
 report: build
 	@./out/market -mode report -file "$$FILE"
 tui: build
+ifeq ($(GRAPHS),1)
+	@cargo build --quiet --locked --manifest-path mermaid/Cargo.toml
+endif
 	@cargo build --quiet --locked --manifest-path explorer/Cargo.toml
-	@./out/market --mode report --tui --file "$$FILE"
-verify-tui:
+	@FERENGINAR_GRAPHS=$(if $(filter 1,$(GRAPHS)),1,0) ./out/market --mode report --tui --file "$$FILE"
+verify-tui: build
+	cargo fmt --manifest-path mermaid/Cargo.toml --check
+	cargo build --locked --manifest-path mermaid/Cargo.toml
+	printf "flowchart LR\n A[P1] --> B[Rent 5]\n B --> C[P2]\n" | mermaid/target/debug/mermaid-cells | grep -F "Rent 5"
 	cargo fmt --manifest-path explorer/Cargo.toml --check
 	cargo clippy --locked --manifest-path explorer/Cargo.toml --all-targets -- -D warnings
 	cargo test --locked --manifest-path explorer/Cargo.toml
+	@set -eu; d=$$(mktemp -d); trap 'rm -f "$$d/trace"; rmdir "$$d"' EXIT; \
+	./out/market -mode model -seed 42 -games 4 -turns 500 -file "$$d/trace"; \
+	PLAYBACK_FIXTURE="$$d/trace" cargo test --locked --manifest-path explorer/Cargo.toml every_playback_prefix -- --ignored
 verify: build
 	cargo fmt --check
 	cargo clippy --locked --all-targets -- -D warnings

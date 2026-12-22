@@ -22,7 +22,7 @@ pub enum Kind {
     Stay,
     Decline,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 pub struct Event {
     pub index: usize,
     pub kind: Kind,
@@ -115,4 +115,74 @@ pub fn read(input: impl BufRead) -> io::Result<Run> {
         return Err(invalid());
     }
     Ok(run)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::play::Playback;
+    use crossterm::event::KeyCode as Key;
+
+    #[test]
+    #[ignore = "make verify-tui supplies a freshly generated trace"]
+    fn every_playback_prefix() {
+        let trace = std::fs::read(std::env::var("PLAYBACK_FIXTURE").unwrap()).unwrap();
+        let run = read(&trace[..]).unwrap();
+        assert_eq!((run.seed, run.games.len(), run.turns), (42, 4, 500));
+        for g in &run.games {
+            let mut p = Playback::new(g, 0, false);
+            p.tick(g);
+            assert_eq!(p.index(), 0);
+            assert!(!p.playing);
+            p.key(Key::Char(' '), g);
+            let mut balances = [0i64; 5];
+            let mut flows = [[0i64; 5]; 5];
+            let mut counts = [0usize; 5];
+            let mut owners = [0usize; 4];
+            for (i, e) in g.events.iter().enumerate() {
+                if i > 0 {
+                    p.tick(g);
+                }
+                let amount = e.amount.parse::<i64>().unwrap();
+                balances[e.from] -= amount;
+                balances[e.to] += amount;
+                flows[e.from][e.to] += amount;
+                if e.kind == Kind::Purchase {
+                    owners[e.site - 1] = e.from;
+                }
+                counts[e.kind as usize] += 1;
+                assert_eq!(p.index(), i);
+                assert_eq!(p.prefix.events.len(), i + 1);
+                assert_eq!(p.prefix.positions, balances);
+                assert_eq!(p.prefix.flows, flows);
+                assert_eq!(p.prefix.owners, owners);
+                assert_eq!(p.prefix.counts, counts);
+                assert!(p
+                    .diagram
+                    .contains(&format!("{:?} {}", e.kind, units(amount))));
+                assert_eq!(p.playing, i + 1 < g.events.len());
+            }
+            p.tick(g);
+            assert_eq!(p.index(), 503);
+            p.key(Key::Char(' '), g);
+            assert_eq!(p.index(), 0);
+            assert!(p.playing);
+            p.key(Key::Char('+'), g);
+            assert_eq!(p.rate(), 8);
+            assert_eq!(p.index(), 0);
+            p.key(Key::Char(' '), g);
+            p.tick(g);
+            assert_eq!(p.index(), 0);
+            p.key(Key::End, g);
+            assert_eq!(p.prefix.flows, g.flows);
+            p.key(Key::Char(' '), g);
+            p.key(Key::Right, g);
+            assert!(!p.playing);
+            p.key(Key::Left, g);
+            p.key(Key::Left, g);
+            assert_eq!(p.index(), 0);
+            assert_eq!(p.prefix.owners, [0; 4]);
+            assert_eq!(p.prefix.positions, g.events[0].after);
+        }
+    }
 }
