@@ -15,6 +15,8 @@ Use **f** to cycle through saved JSONL files in out/. **q** leaves the
 explorer and returns to the menu. The other actions execute the listed
 Make targets, including local verification. They cannot issue a proof receipt.
 
+The explorer imports [Origin](https://github.com/abakuc/design-system/tree/bd6089c06eef95c3d5c2ca8fdc5ec09dc0f39786/terminal/origin) from the Abakuc design system. The explorer pins the component revision in Cargo and supplies its own version, revision and links.
+
 The menu opens immediately. Press **v** for Version.
 The 18.5-second ASCII opening follows a dot into a rotating spiral
 that flattens into a brain.
