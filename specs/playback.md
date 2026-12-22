@@ -27,3 +27,12 @@ admission, running, pause, step, finish and restart. Unavailable events leave
 state unchanged. Concrete tests must check those inputs, paused ticks, exact
 amounts, no future values, game boundaries and end handling. This model cannot
 verify the parser, pixels, actual event timing or third-party renderers.
+
+## Help and trace selection
+
+Opening help or the trace picker pauses playback without advancing it.
+The picker lists local trace candidates. A header preview never establishes
+validity. Only the Go host's compared bytes may replace an open run.
+On success start at game one without old filters or playback. A refusal
+or cancellation retains the current file and selection. Home selection
+changes the target for the next action without launching a command.

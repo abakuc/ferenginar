@@ -40,8 +40,12 @@ verify-tui: build
 	cargo fmt --manifest-path explorer/Cargo.toml --check
 	cargo clippy --locked --manifest-path explorer/Cargo.toml --all-targets -- -D warnings
 	cargo test --locked --manifest-path explorer/Cargo.toml
-	@set -eu; d=$$(mktemp -d); trap 'rm -f "$$d/trace"; rmdir "$$d"' EXIT; \
+	@set -eu; d=$$(mktemp -d); trap 'rm -f "$$d/trace" "$$d/invalid" "$$d/refused"; rmdir "$$d"' EXIT; \
 	./out/market -mode model -seed 42 -games 4 -turns 500 -file "$$d/trace"; \
+	./out/market --mode report --compared-jsonl --file "$$d/trace" | cmp "$$d/trace" -; \
+	head -n 1 "$$d/trace" >"$$d/invalid"; \
+	if ./out/market --mode report --compared-jsonl --file "$$d/invalid" >"$$d/refused" 2>/dev/null; then exit 1; fi; \
+	test ! -s "$$d/refused"; \
 	PLAYBACK_FIXTURE="$$d/trace" cargo test --locked --manifest-path explorer/Cargo.toml every_playback_prefix -- --ignored
 verify: build
 	cargo fmt --check

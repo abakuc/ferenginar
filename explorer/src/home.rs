@@ -7,7 +7,7 @@ use ratatui::{
     widgets::{Block, Borders, Paragraph},
 };
 use std::{
-    env, fs,
+    env,
     io::{self, IsTerminal},
     path::{Path, PathBuf},
     process::Command,
@@ -76,14 +76,7 @@ impl Home {
             && g * t <= 100000
     }
     fn next_file(&mut self) {
-        let mut files: Vec<_> = fs::read_dir("out")
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|s| s == "jsonl") && p.is_file())
-            .collect();
-        files.sort();
+        let mut files = crate::library::files();
         if files.is_empty() {
             self.status = "No traces in out/ yet".into();
             return;
@@ -304,7 +297,7 @@ impl Home {
             row(16, self.status.as_str().fg(GOLD).into());
             row(
                 18,
-                "↑↓ move  Enter open  f next trace  v Version  q quit"
+                "↑↓ move  Enter open  t traces  ? help  v Version  q quit"
                     .fg(PALE)
                     .into(),
             )
@@ -316,6 +309,7 @@ pub fn run() -> io::Result<()> {
         return Err(io::Error::other("Use make tui in an interactive terminal"));
     }
     let mut home = Home::new();
+    let mut panel: Option<crate::library::Panel> = None;
     let mut intro =
         env::var("INTRO").as_deref() == Ok("1") && env::var("REDUCE_MOTION").as_deref() != Ok("1");
     loop {
@@ -328,7 +322,10 @@ pub fn run() -> io::Result<()> {
                 }
             }
             loop {
-                term.draw(|f| home.draw(f))?;
+                term.draw(|f| match &panel {
+                    Some(p) => p.draw(f),
+                    None => home.draw(f),
+                })?;
                 let Event::Key(k) = event::read()? else {
                     continue;
                 };
@@ -339,6 +336,23 @@ pub fn run() -> io::Result<()> {
                     || (k.code == Key::Char('c') && k.modifiers.contains(KeyModifiers::CONTROL))
                 {
                     return Ok(false);
+                }
+                if let Some(p) = &mut panel {
+                    if matches!(k.code, Key::Esc | Key::Char('?') | Key::Backspace) {
+                        panel = None;
+                    } else if let Some(file) = p.key(k.code, term.size()?.height) {
+                        home.file = file;
+                        home.pos = 0;
+                        home.status = "Selected · Enter to compare and open".into();
+                        panel = None;
+                    }
+                    continue;
+                }
+                if home.field.is_none() {
+                    panel = crate::library::Panel::open(k.code, &home.file);
+                    if panel.is_some() {
+                        continue;
+                    }
                 }
                 if k.code == Key::Char('v') && home.field.is_none() {
                     if let Err(e) = dive::show(&mut term) {

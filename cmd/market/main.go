@@ -195,6 +195,7 @@ func save(path string, data []byte) error {
 }
 func run() error {
 	tui := flag.Bool("tui", false, "explore a compared report in a terminal")
+	compared := flag.Bool("compared-jsonl", false, "write the exact compared report bytes for the viewer")
 	human := flag.Bool("human", false, "show activity, final positions and site owners")
 	mode := flag.String("mode", "", "model, replay or report")
 	seed := flag.Uint64("seed", 42, "unsigned seed")
@@ -202,6 +203,9 @@ func run() error {
 	turns := flag.Uint("turns", 32, "turns per game")
 	file := flag.String("file", "out/market.jsonl", "local transcript")
 	flag.Parse()
+	if *compared && (*mode != "report" || *human || *tui) {
+		return errors.New("--compared-jsonl requires plain report mode")
+	}
 	if *tui && (*mode != "report" || *human) {
 		return errors.New("--tui requires report mode without --human")
 	}
@@ -240,8 +244,12 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	if *compared {
+		_, err = os.Stdout.Write(data)
+		return err
+	}
 	if *tui {
-		viewer := exec.Command("./explorer/target/debug/market-explorer")
+		viewer := exec.Command("./explorer/target/debug/market-explorer", "--trace", *file)
 		viewer.Stdin = bytes.NewReader(data)
 		viewer.Stdout = os.Stdout
 		viewer.Stderr = os.Stderr
