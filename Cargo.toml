@@ -1,0 +1,18 @@
+[package]
+name = "ferenginar"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT"
+
+[lib]
+path = "engine/src/lib.rs"
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "trace"
+path = "engine/src/bin/trace.rs"
+
+[profile.release]
+overflow-checks = true
+panic = "abort"
