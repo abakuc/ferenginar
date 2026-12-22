@@ -173,7 +173,7 @@ pub fn draw(f: &mut Frame, app: &App, r: &Run) {
         if app.journal {
             " ↑↓ move  ← back  a all  d declines  g playback  n/p game  q quit"
         } else {
-            " ↑↓ move  ↵ open  ← back  a all  d declines  m flows  g playback  q quit"
+            " ↑↓ move  ↵ open  ← back  a all  d declines  m flows  g playback  q exit"
         }
         .fg(ICE)
         .into(),

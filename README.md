@@ -4,6 +4,34 @@ Ferenginar is an original, deterministic property market for testing financial
 software. A treasury issues funds to four participants. They purchase four
 sites, pay rent, stay on their own sites or decline unaffordable payments.
 
+## Terminal home
+
+Run `make -s tui GRAPHS=1` for the terminal menu with optional diagrams,
+or `make -s tui` for the standard viewer. No trace is needed to start.
+On a clean checkout choose **New simulation**. Tab between fields, Delete
+to clear, then Enter to run. Existing traces are never overwritten. After
+a run, press Enter to return, then Enter to open **Market Explorer**.
+Use **f** to cycle through saved JSONL files in out/. **q** leaves the
+explorer and returns to the menu. The other actions execute the listed
+Make targets, including local verification. They cannot issue a proof receipt.
+
+The optional [Origin opening](https://github.com/abakuc/design-system/tree/e69a81b50029ca1da0d5c9dfdbfd6379c8846644/media/origin/v1)
+uses the Abakuc animation and astronomical score. See the linked credits.
+The four-second dive downloads once (~160 KB). Press any key to skip,
+or **i** on the menu to play the full 37-second opening (~1.1 MB).
+FFmpeg decodes the verified media. FFplay plays audio where available.
+Use a true-colour terminal. An offline procedural whale replaces the short
+film when the cut or decoder is unavailable.
+
+```sh
+make -s intro                   # full opening with sound, then exit
+make -s tui SOUND=0             # muted
+make -s tui INTRO=0             # skip startup (also REDUCE_MOTION=1)
+make -s tui INTRO=local         # procedural animation, no media fetch
+make -s tui INTRO=full          # full opening before home
+make -s explore GRAPHS=1        # directly open the selected trace
+```
+
 ## Try the offline model
 
 From a clean Git checkout on Linux, install Git, Make, Go 1.27.4 and rustup.
@@ -47,7 +75,7 @@ matters. A matching replay alone cannot authenticate a scenario.
 
 ## Explore a saved trace
 
-Run `make -s tui` or `make -s tui FILE=out/four.jsonl` from the checkout.
+Run `make -s explore` or `make -s explore FILE=out/four.jsonl` from the checkout.
 Use a Linux terminal at least 78 columns by 24 rows. At 34 rows or 156
 columns the position history and transfer map appear together. The first
 build needs curl, tar, xz, sha256sum and network access for the pinned

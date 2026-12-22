@@ -1,3 +1,5 @@
+mod dive;
+mod home;
 mod play;
 use play::Playback;
 mod data;
@@ -115,6 +117,12 @@ impl App {
     }
 }
 fn main() -> io::Result<()> {
+    if std::env::args_os().nth(1).is_some_and(|s| s == "--intro") {
+        return dive::standalone();
+    }
+    if std::env::args_os().nth(1).is_some_and(|s| s == "--home") {
+        return home::run();
+    }
     if !io::stdout().is_terminal() || io::stdin().is_terminal() {
         return Err(io::Error::other("Run make tui in an interactive terminal"));
     }
