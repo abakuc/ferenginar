@@ -121,11 +121,7 @@ fn main() -> io::Result<()> {
         .nth(1)
         .is_some_and(|s| s == "--version" || s == "--intro")
     {
-        if io::stdout().is_terminal() && io::stdin().is_terminal() {
-            return dive::standalone();
-        }
-        println!("{}", dive::version().join("\n"));
-        return Ok(());
+        return dive::standalone();
     }
     if std::env::args_os().nth(1).is_some_and(|s| s == "--home") {
         return home::run();
