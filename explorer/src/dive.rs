@@ -1,4 +1,4 @@
-//! Four seconds of plain ASCII. The optional soundtrack never supplies pixels.
+//! Six seconds of plain ASCII. The optional soundtrack never supplies pixels.
 use crossterm::event::{self, Event, KeyEventKind};
 use ratatui::prelude::*;
 use std::{
@@ -8,17 +8,35 @@ use std::{
     time::{Duration, Instant},
 };
 
-const SURFACE: &str = r#"                               .   .
-                                \ /
-   __                           |
-   \ `-.          /\     _______|_________
+const BRAIN: &str = r#"       .----.  .----.
+    .-'  _   \/   _  '-.
+  .'  .-' )  ||  ( '-.  '.
+ / .-'  .-'  ||  '-.  '-. \
+( (  .-'  _  ||  _  '-.  ) )
+ \ '-'  .' ) || ( '.  '-' /
+ (  .--'  /  ||  \  '--.  )
+  '-.__.-'  /  \  '-.__.-'
+       '---' || '---'
+             ||"#;
+
+const SURFACE: &str = r#"   __
+   \ `-.          /\     _________________
     '.  '-.______/  '---'                 \
       >                                    |
     .'  .-'----.               o    _______|
    /_.-'        '---.    .---------'
                      \  /
                       \/"#;
-
+const WINGS: &str = r#".--.   .--.
+\   \|/   /
+ `--(*)--'
+ /.-/|\-.\
+ '-'   '-'"#;
+const FOLDED: &str = r#"   .   .
+   |\|/|
+    (*)
+   ./|\.
+   '   '"#;
 const DIVING: &str = r#"   __
    \ `-.          /\
     '.  '-.______/  '----.._____
@@ -38,7 +56,7 @@ const FLUKES: &str = r#"          __                      __
                    |      |
                   /        \"#;
 const WIDTH: u16 = 48;
-const FRAMES: usize = 48;
+const FRAMES: usize = 72;
 
 fn draw(f: &mut Frame, t: usize) {
     let a = f.area();
@@ -54,25 +72,62 @@ fn draw(f: &mut Frame, t: usize) {
     }
     let left = (a.width - WIDTH) / 2;
     let top = (a.height - 18) / 2;
-    let (art, offset, depth) = match t {
-        0..=17 => (SURFACE, t / 6, 0),
-        18..=25 => (DIVING, 3, (t - 18) / 2),
-        _ => (FLUKES, 0, 2 + (t - 26) / 2),
+    // In a 48 x 11 stage the whale and both outer butterflies fit even
+    // when the terminal is resized mid-frame.
+    let sprite = |buf: &mut Buffer, art: &str, x: u16, y: u16| {
+        for (j, s) in art.lines().enumerate() {
+            let row = y + j as u16;
+            if row < 10 {
+                buf.set_string(left + x, top + row, s, Style::default());
+            }
+        }
     };
-    for (j, s) in art.lines().enumerate() {
-        let y = top + (j + depth) as u16;
-        if y < top + 10 {
-            buf.set_string(left + offset as u16, y, s, Style::default());
+    match t {
+        0..=8 => {
+            let spark = match t {
+                0..=4 => ".",
+                5..=6 => "o",
+                _ => "*",
+            };
+            text(buf, top + 5, spark);
+        }
+        9..=25 => {
+            sprite(buf, BRAIN, 10, 0);
+            // Paired pulses travel across the folds.
+            let (x, y) = [(4, 4), (7, 3), (10, 2), (11, 4), (9, 6), (6, 7)][(t - 9) / 3];
+            for dx in [x, 27 - x] {
+                buf[(left + 10 + dx, top + y)].set_char('*');
+            }
+        }
+        26..=52 => {
+            let (art, x, y) = match t {
+                26..=35 => (SURFACE, ((t - 26) / 3) as u16, 2),
+                36..=42 => (DIVING, 3, ((t - 36) / 2 + 1) as u16),
+                _ => (FLUKES, 0, (t - 43) as u16),
+            };
+            sprite(buf, art, x, y);
+            let wave = b"~  .  ~   . ";
+            for i in 0..WIDTH {
+                buf[(left + i, top + 10)].set_char(wave[(i as usize + t / 3) % wave.len()] as char);
+            }
+        }
+        _ => {
+            let age = (t - 53) as u16;
+            let wings = if age % 6 < 4 { WINGS } else { FOLDED };
+            sprite(buf, wings, 18, 5 - age / 4);
+            if age >= 3 {
+                let spread = (age - 3).min(12);
+                let small = if age % 4 < 2 { r"\o/" } else { r">i<" };
+                sprite(buf, small, 14 - spread, 7 - spread / 3);
+                sprite(buf, small, 31 + spread, 8 - spread / 3);
+            }
+            text(buf, top + 12, "A B A K U C");
+            text(buf, top + 13, "shapes light into living systems");
         }
     }
-    for i in 0..WIDTH {
-        let wave = b"~  .  ~   . ";
-        let ch = wave[(i as usize + t / 3) % wave.len()];
-        buf[(left + i, top + 10)].set_char(ch as char);
+    if t >= 9 {
+        text(buf, top + 16, "[ any key to skip ]");
     }
-    text(buf, top + 12, "A B A K U C");
-    text(buf, top + 13, "shapes light into living systems");
-    text(buf, top + 16, "[ any key to skip ]");
 }
 
 struct Audio(Option<Child>);
@@ -104,6 +159,8 @@ fn soundtrack() -> Option<Child> {
             "quiet",
             "-volume",
             "65",
+            "-af",
+            "atempo=0.666667",
             "out/dive.mp4",
         ])
         .stdin(Stdio::null())
@@ -159,9 +216,20 @@ mod tests {
                     && c.fg == Color::Reset
                     && c.bg == Color::Reset));
                 let s: String = b.content.iter().map(|c| c.symbol()).collect();
-                assert!(s.contains("A B A K U C"));
-                if w >= WIDTH {
-                    assert!(s.contains("shapes light into living systems"));
+                if w < WIDTH {
+                    assert!(s.contains("A B A K U C"));
+                    continue;
+                }
+                match t {
+                    0 => assert_eq!(s.trim(), "."),
+                    9..=25 => assert!(s.contains(".----.")),
+                    26..=35 => assert!(s.contains("o    _______")),
+                    36..=42 => assert!(s.contains("----.._____")),
+                    53.. => {
+                        assert!(s.contains("(*)"));
+                        assert!(s.contains("shapes light into living systems"));
+                    }
+                    _ => (),
                 }
             }
         }

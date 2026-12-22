@@ -15,8 +15,9 @@ Use **f** to cycle through saved JSONL files in out/. **q** leaves the
 explorer and returns to the menu. The other actions execute the listed
 Make targets, including local verification. They cannot issue a proof receipt.
 
-The menu opens immediately. Press **i** for the optional four-second
-ASCII whale, then any key to skip. The animation uses printable ASCII
+The menu opens immediately. Press **i** for the optional six-second
+ASCII sequence. A dot becomes a brain, a whale dives and butterflies appear.
+Press any key to skip. The animation uses printable ASCII
 without colour, video decoding or a network connection. Sound is opt-in.
 `SOUND=1` uses FFplay and caches the checksum-verified short
 [Origin cut and score](https://github.com/abakuc/design-system/tree/e69a81b50029ca1da0d5c9dfdbfd6379c8846644/media/origin/v1)
