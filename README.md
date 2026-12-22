@@ -20,7 +20,7 @@ uses the Abakuc animation and astronomical score. See the linked credits.
 The four-second dive downloads once (~160 KB). Press any key to skip,
 or **i** on the menu to play the full 37-second opening (~1.1 MB).
 FFmpeg decodes the verified media. FFplay plays audio where available.
-Use a true-colour terminal. An offline procedural whale replaces the short
+True-colour terminals show the original palette. Set `NO_COLOR=1` for luminance shading. An offline procedural whale replaces the short
 film when the cut or decoder is unavailable.
 
 ```sh

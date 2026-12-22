@@ -28,14 +28,19 @@ impl Dive {
         let left = (a.width - w) / 2;
         let top = (a.height - h - 3) / 2;
         let buf = f.buffer_mut();
+        let mono = env::var_os("NO_COLOR").is_some_and(|s| !s.is_empty());
         for j in 0..h {
             for i in 0..w {
                 let x = i as usize * W / w as usize;
                 let y = |offset| (2 * j as usize + offset) * H / (h as usize * 2);
-                buf[(left + i, top + j)]
-                    .set_char('▀')
-                    .set_fg(self.pixel(x, y(0), t))
-                    .set_bg(self.pixel(x, y(1), t));
+                let upper = self.pixel(x, y(0), t);
+                let lower = self.pixel(x, y(1), t);
+                let cell = &mut buf[(left + i, top + j)];
+                if mono {
+                    cell.set_char(shade(upper, lower));
+                } else {
+                    cell.set_char('▀').set_fg(upper).set_bg(lower);
+                }
             }
         }
         for (i, (s, color)) in [
@@ -58,6 +63,30 @@ impl Dive {
                 );
             }
         }
+    }
+}
+
+fn shade(upper: Color, lower: Color) -> char {
+    fn intensity(c: Color) -> u16 {
+        if let Color::Rgb(r, g, b) = c {
+            (3 * u16::from(r) + 6 * u16::from(g) + u16::from(b)) / 10
+        } else {
+            0
+        }
+    }
+    let (a, b) = (intensity(upper), intensity(lower));
+    if a.abs_diff(b) > 40 {
+        return if a > b { '▀' } else { '▄' };
+    }
+    match (a + b) / 2 {
+        0..=17 => ' ',
+        18..=26 => '·',
+        27..=40 => ':',
+        41..=56 => '+',
+        57..=75 => '░',
+        76..=101 => '▒',
+        102..=146 => '▓',
+        _ => '█',
     }
 }
 
@@ -218,6 +247,15 @@ pub fn standalone() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn monochrome_preserves_contrast() {
+        let dark = Color::Rgb(4, 14, 23);
+        let light = Color::Rgb(230, 245, 250);
+        assert_eq!(shade(dark, dark), ' ');
+        assert_eq!(shade(light, dark), '▀');
+        assert_eq!(shade(dark, light), '▄');
+        assert_eq!(shade(light, light), '█');
+    }
     #[test]
     fn fallback_moves_inside_terminal() {
         let mut t = Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
