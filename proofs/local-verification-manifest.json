@@ -59,5 +59,103 @@
     ],
     "source_sha256": "sha256:ea6c431a12918a0133c01a2368c8ca74619cea4312dc98c7e17b8cd8858cdcc4",
     "initial_sha256": "sha256:98e2431128e779dd49f0c3f9a8e118f1956cfc8a555cc153eb5c5e1fcfa4d84e"
+  },
+  {
+    "name": "ferenginar-playback",
+    "repo": "ferenginar",
+    "source": "specs/playback.allium",
+    "initial": "specs/playback.initial.json",
+    "required_yes": {
+      "Open": [
+        "prefix",
+        "compared"
+      ],
+      "Play": [
+        "prefix"
+      ],
+      "Pause": [
+        "prefix"
+      ],
+      "Tick": [
+        "prefix"
+      ],
+      "Seek": [
+        "prefix"
+      ],
+      "Finish": [
+        "prefix"
+      ],
+      "Restart": [
+        "prefix"
+      ]
+    },
+    "required_state": {
+      "Open": {
+        "stage": "sealed"
+      },
+      "Play": {
+        "stage": "paused"
+      },
+      "Pause": {
+        "stage": "playing"
+      },
+      "Tick": {
+        "stage": "playing"
+      },
+      "Seek": {
+        "stage": "paused"
+      },
+      "Finish": {
+        "stage": "playing"
+      },
+      "Restart": {
+        "stage": "ended"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Finish",
+        "remove": "    requires: prefix = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Open",
+        "remove": "    requires: prefix = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Pause",
+        "remove": "    requires: prefix = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Play",
+        "remove": "    requires: prefix = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Restart",
+        "remove": "    requires: prefix = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Seek",
+        "remove": "    requires: prefix = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Tick",
+        "remove": "    requires: prefix = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Open",
+        "remove": "    requires: compared = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:c99e960746c849390ce1e3520d6400378024da57defa4962eacd8981d2646bef",
+    "initial_sha256": "sha256:afcfc057dd43fbdf6cbd72a39507449f68124e1e386e24ef9e9c132a62e1f978"
   }
 ]
