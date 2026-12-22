@@ -229,6 +229,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn dive_fits_between_chips() {
+        let whale = shape(DIVING, 13, 2);
+        assert!(whale.iter().all(|p| (11..37).contains(&p.0) && p.1 < 15));
+        assert!(scene(134)
+            .iter()
+            .any(|p| p.2 == 'o' && (11..37).contains(&p.0)));
+    }
+    #[test]
     fn spiral_rotates_then_flattens_and_the_heart_has_two_lobes() {
         let rows = |t| {
             spiral(t)
