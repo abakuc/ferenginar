@@ -11,7 +11,11 @@ or `make -s tui` for the standard viewer. No trace is needed to start.
 On a clean checkout choose **New simulation**. Tab between fields, Delete
 to clear, then Enter to run. Existing traces are never overwritten. After
 a run, press Enter to return, then Enter to open **Market Explorer**.
-Use **f** to cycle through saved JSONL files in out/. **q** leaves the
+Press **?** for the [built-in guide](docs/explorer.md) or **t** to browse
+saved traces from home, inside Market Explorer or during playback.
+Use the arrows and Enter to choose. Esc cancels. Inside the explorer a
+switch runs report comparison before replacing the current view. Home
+keeps its own selection. **f** still cycles files at home. **q** leaves the
 explorer and returns to the menu. The other actions execute the listed
 Make targets, including local verification. They cannot issue a proof receipt.
 

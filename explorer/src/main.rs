@@ -1,5 +1,6 @@
 mod dive;
 mod home;
+mod library;
 mod play;
 use play::Playback;
 mod data;
@@ -10,6 +11,7 @@ use std::io::{self, IsTerminal};
 
 #[derive(Default)]
 struct App {
+    file: std::path::PathBuf,
     playback: Option<Playback>,
     graphs: bool,
     game: usize,
@@ -22,6 +24,24 @@ struct App {
 }
 
 impl App {
+    fn open_panel(&mut self, key: Key) -> Option<library::Panel> {
+        let panel = library::Panel::open(key, &self.file)?;
+        if let Some(playback) = &mut self.playback {
+            playback.playing = false;
+        }
+        Some(panel)
+    }
+
+    fn switch_trace(&mut self, run: &mut Run, file: std::path::PathBuf) -> io::Result<()> {
+        let next = library::compare(&file)?;
+        *run = next;
+        *self = Self {
+            file,
+            graphs: self.graphs,
+            ..Default::default()
+        };
+        Ok(())
+    }
     fn select(&mut self, g: &Market) {
         self.row = 0;
         self.filtered = g
@@ -129,15 +149,23 @@ fn main() -> io::Result<()> {
     if !io::stdout().is_terminal() || io::stdin().is_terminal() {
         return Err(io::Error::other("Run make tui in an interactive terminal"));
     }
-    let run = data::read(io::stdin().lock())?;
+    let mut run = data::read(io::stdin().lock())?;
+    let mut panel: Option<library::Panel> = None;
     let mut terminal = ratatui::try_init()?;
     let result = (|| {
         let mut app = App {
+            file: std::env::args_os()
+                .nth(2)
+                .unwrap_or_else(|| "stdin".into())
+                .into(),
             graphs: std::env::var("FERENGINAR_GRAPHS").as_deref() == Ok("1"),
             ..Default::default()
         };
         loop {
-            terminal.draw(|frame| view::draw(frame, &app, &run))?;
+            terminal.draw(|frame| match &panel {
+                Some(p) => p.draw(frame),
+                None => view::draw(frame, &app, &run),
+            })?;
             if let Some(p) = app.playback.as_mut().filter(|p| p.playing) {
                 if !event::poll(p.interval())? {
                     p.tick(&run.games[app.game]);
@@ -153,7 +181,21 @@ fn main() -> io::Result<()> {
                 {
                     return Ok(());
                 }
-                app.key(k.code, &run);
+                if let Some(p) = &mut panel {
+                    if matches!(k.code, Key::Esc | Key::Char('?') | Key::Backspace) {
+                        panel = None;
+                    } else if let Some(file) = p.key(k.code, terminal.size()?.height) {
+                        if app.switch_trace(&mut run, file).is_ok() {
+                            panel = None;
+                        } else {
+                            p.error = true;
+                        }
+                    }
+                } else if let Some(p) = app.open_panel(k.code) {
+                    panel = Some(p);
+                } else {
+                    app.key(k.code, &run);
+                }
             }
         }
     })();
@@ -189,6 +231,24 @@ mod tests {
             .iter()
             .map(|cell| cell.symbol())
             .collect()
+    }
+    #[test]
+    fn help_pauses_and_failed_switch_preserves_selection() {
+        let mut run = data::read(fixture().as_bytes()).unwrap();
+        let mut app = App {
+            file: "original.jsonl".into(),
+            ..App::default()
+        };
+        app.key(Key::Char(' '), &run);
+        assert!(app.playback.as_ref().unwrap().playing);
+        let mut help = app.open_panel(Key::Char('?')).unwrap();
+        let p = app.playback.as_ref().unwrap();
+        assert!(!p.playing);
+        let i = p.index();
+        assert!(help.key(Key::End, 24).is_none());
+        assert!(app.switch_trace(&mut run, ".".into()).is_err());
+        assert_eq!(app.file, std::path::Path::new("original.jsonl"));
+        assert_eq!(app.playback.as_ref().unwrap().index(), i);
     }
     #[test]
     fn inspect_and_filter() {

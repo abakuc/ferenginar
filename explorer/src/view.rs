@@ -79,10 +79,29 @@ pub fn draw(f: &mut Frame, app: &App, r: &Run) {
         top,
         0,
         Line::from(vec![
-            "  FERENGINAR ".bold().fg(BG).bg(ICE),
-            "  MARKET EXPLORER   ".bold(),
-            format!("seed {}   {} turns   model", r.seed, r.turns).fg(MUTED),
+            " Ferenginar · ".fg(MUTED),
+            "Offline model".fg(ICE),
+            format!(
+                "  Seed {}  Games {}  Turns/game {}",
+                r.seed,
+                r.games.len(),
+                r.turns
+            )
+            .fg(TEXT),
         ]),
+        false,
+    );
+    let file: String = app
+        .file
+        .to_string_lossy()
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect();
+    line(
+        f,
+        path,
+        0,
+        Line::from(vec![" Trace  ".fg(MUTED), file.fg(TEXT)]),
         false,
     );
     if let Some(p) = &app.playback {
@@ -102,7 +121,7 @@ pub fn draw(f: &mut Frame, app: &App, r: &Run) {
             f,
             keys,
             0,
-            " Space play/pause  ←→ step  +/- speed  Home/End  m flows  Esc back  q quit"
+            " Space play/pause  ←→ step  +/- speed  m flows  t traces  ? help  Esc back"
                 .fg(ICE)
                 .into(),
             false,
@@ -171,9 +190,9 @@ pub fn draw(f: &mut Frame, app: &App, r: &Run) {
         keys,
         0,
         if app.journal {
-            " ↑↓ move  ← back  a all  d declines  g playback  n/p game  q quit"
+            " ↑↓ move  ← back  a all  d declines  g play  n/p game  t traces  ? help  q"
         } else {
-            " ↑↓ move  ↵ open  ← back  a all  d declines  m flows  g playback  q exit"
+            " ↑↓ move  ↵ open  ← back  m flows  g playback  t traces  ? help  q exit"
         }
         .fg(ICE)
         .into(),
@@ -191,7 +210,7 @@ pub fn draw(f: &mut Frame, app: &App, r: &Run) {
 }
 
 fn markets(f: &mut Frame, area: Rect, r: &Run, game: usize) {
-    let a = panel(f, area, "MARKETS   /   Turn mix".into(), true);
+    let a = panel(f, area, "GAMES   /   Turn mix".into(), true);
     line(
         f,
         a,
