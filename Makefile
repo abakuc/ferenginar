@@ -20,18 +20,18 @@ replay: build
 	./out/market -mode replay -file "$$FILE" $(HUMAN_FLAG)
 report: build
 	@./out/market -mode report -file "$$FILE"
+intro: version
 version:
 	@cargo build --quiet --locked --manifest-path explorer/Cargo.toml
 	@./explorer/target/debug/market-explorer --version
 export INTRO SOUND REDUCE_MOTION
-tui explore intro: build
+tui explore: build
 ifeq ($(GRAPHS),1)
 	@cargo build --quiet --locked --manifest-path mermaid/Cargo.toml
 endif
 	@cargo build --quiet --locked --manifest-path explorer/Cargo.toml
 	@export FERENGINAR_GRAPHS=$(if $(filter 1,$(GRAPHS)),1,0); \
-	if [ "$@" = intro ]; then ./explorer/target/debug/market-explorer --intro; \
-	elif [ "$@" = tui ]; then ./explorer/target/debug/market-explorer --home; \
+	if [ "$@" = tui ]; then ./explorer/target/debug/market-explorer --home; \
 	else ./out/market --mode report --tui --file "$$FILE"; fi
 verify-tui: build
 	cargo fmt --manifest-path mermaid/Cargo.toml --check
