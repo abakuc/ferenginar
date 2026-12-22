@@ -1,3 +1,5 @@
+mod play;
+use play::Playback;
 mod data;
 mod view;
 use crossterm::event::{self, Event as Input, KeyCode as Key, KeyEventKind, KeyModifiers};
@@ -6,6 +8,8 @@ use std::io::{self, IsTerminal};
 
 #[derive(Default)]
 struct App {
+    playback: Option<Playback>,
+    graphs: bool,
     game: usize,
     account: Option<usize>,
     journal: bool,
@@ -31,6 +35,28 @@ impl App {
     fn key(&mut self, k: Key, r: &Run) {
         use Key::*;
         let g = &r.games[self.game];
+        if let Some(p) = &mut self.playback {
+            match k {
+                Esc | Backspace | Char('g') => self.playback = None,
+                Char('m') => self.matrix = !self.matrix,
+                _ => p.key(k, g),
+            }
+            return;
+        }
+        if k == Char('g') || k == Char(' ') {
+            let index = if self.journal {
+                let Some(&i) = self.filtered.get(self.row) else {
+                    return;
+                };
+                i
+            } else {
+                0
+            };
+            let mut p = Playback::new(g, index, self.graphs);
+            p.playing = k == Char(' ') && index + 1 < g.events.len();
+            self.playback = Some(p);
+            return;
+        }
         match k {
             Char('m') if !self.journal => self.matrix = !self.matrix,
             Left | Esc | Backspace | Char('h') => {
@@ -95,9 +121,18 @@ fn main() -> io::Result<()> {
     let run = data::read(io::stdin().lock())?;
     let mut terminal = ratatui::try_init()?;
     let result = (|| {
-        let mut app = App::default();
+        let mut app = App {
+            graphs: std::env::var("FERENGINAR_GRAPHS").as_deref() == Ok("1"),
+            ..Default::default()
+        };
         loop {
             terminal.draw(|frame| view::draw(frame, &app, &run))?;
+            if let Some(p) = app.playback.as_mut().filter(|p| p.playing) {
+                if !event::poll(p.interval())? {
+                    p.tick(&run.games[app.game]);
+                    continue;
+                }
+            }
             if let Input::Key(k) = event::read()? {
                 if k.kind == KeyEventKind::Release {
                     continue;

@@ -82,6 +82,25 @@ pinned internal Zig layout engine. Ratatui paints cells and Crossterm handles
 input. This adapter is local to Ferenginar. The model requires none of these
 dependencies. Run `make verify-tui` for the explorer checks.
 
+### Play a recorded game
+
+Press `g` to inspect event zero, or the currently selected journal event.
+Space plays or pauses. Left and right step one event, Page Up and Page Down
+step ten. Home and End seek to the first or last event. Use `+` or `-` for
+1–32 events per second (target rate). Escape returns to the previous view.
+Space at the end restarts. Playback covers the entire game even when opened
+from a filtered journal. The first four events are issuance. Turn zero follows.
+
+During playback the balances, counts, site titles and transfer map reflect
+only the prefix through the visible event. The diagram shows the parties
+and amount moved. Decline and Stay always move zero.
+
+Run `make -s tui GRAPHS=1` for optional [graphs-tui](https://github.com/decisiongraph/graphs-tui)
+Mermaid diagrams. Only generated Mermaid text is sent to the standalone
+[helper](mermaid/README.md). The linked helper includes an AGPL dependency.
+The plain viewer works without it. See the [playback specification](specs/playback.md)
+and [proof scope](proofs/README.md).
+
 ## Scope
 
 The [market rules](specs/market.md), [finite model](specs/market.allium),

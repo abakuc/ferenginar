@@ -1,0 +1,9 @@
+[package]
+name = "mermaid-cells"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT"
+
+[dependencies]
+graphs-tui = "=0.4.0"
