@@ -185,9 +185,52 @@ impl Home {
         }
         Ok(())
     }
-    fn draw(&self, f: &mut Frame) {
-        let a = f.area();
+    fn draw(&self, f: &mut Frame, a: Rect) {
         f.render_widget(Block::default().bg(SEA), a);
+        if a.width < f.area().width && a.width < 70 {
+            let mut rows = vec![
+                " FERENGINAR".fg(CYAN).bold().into(),
+                " Offline market lab".fg(PALE).into(),
+                Line::default(),
+            ];
+            if let Some(field) = self.field {
+                rows.push(" New simulation".fg(GOLD).into());
+                for (i, label) in ["Seed", "Games", "Turns"].iter().enumerate() {
+                    let text = format!(" {label:<7}{}", self.values[i]);
+                    rows.push(
+                        if i == field {
+                            text.fg(SEA).bg(CYAN)
+                        } else {
+                            text.fg(PALE)
+                        }
+                        .into(),
+                    );
+                }
+            } else {
+                for (i, (name, _, _)) in ACTIONS.iter().enumerate() {
+                    let text = format!(" {} {name}", if self.pos == i { "▶" } else { " " });
+                    rows.push(
+                        if self.pos == i {
+                            text.fg(SEA).bg(CYAN)
+                        } else {
+                            text.fg(PALE)
+                        }
+                        .into(),
+                    );
+                }
+                rows.push(Line::default());
+                rows.push(" Selected trace".fg(GOLD).into());
+                let file: String = self
+                    .file
+                    .to_string_lossy()
+                    .chars()
+                    .filter(|c| !c.is_control())
+                    .collect();
+                rows.push(format!(" {file}").fg(PALE).into());
+            }
+            f.render_widget(Paragraph::new(rows), a);
+            return;
+        }
         if a.width < 70 || a.height < 21 {
             f.render_widget(
                 Paragraph::new("Resize to 70 × 21 or larger · q quit").fg(GOLD),
@@ -269,7 +312,7 @@ impl Home {
             );
             row(
                 18,
-                "Tab field   Del clear   Backspace erase   Esc cancel"
+                "Tab field   Del clear   Backspace erase   Esc cancel   ? help"
                     .fg(PALE)
                     .into(),
             )
@@ -309,7 +352,7 @@ pub fn run() -> io::Result<()> {
         return Err(io::Error::other("Use make tui in an interactive terminal"));
     }
     let mut home = Home::new();
-    let mut panel: Option<crate::library::Panel> = None;
+    let mut panel: Option<crate::library::Overlay> = None;
     let mut intro =
         env::var("INTRO").as_deref() == Ok("1") && env::var("REDUCE_MOTION").as_deref() != Ok("1");
     loop {
@@ -322,14 +365,19 @@ pub fn run() -> io::Result<()> {
                 }
             }
             loop {
-                term.draw(|f| match &panel {
-                    Some(p) => p.draw(f),
-                    None => home.draw(f),
+                term.draw(|f| {
+                    crate::library::Overlay::draw(panel.as_ref(), f, |f, a| home.draw(f, a))
                 })?;
                 let Event::Key(k) = event::read()? else {
                     continue;
                 };
                 if k.kind != KeyEventKind::Press {
+                    continue;
+                }
+                if k.code == Key::Char('q')
+                    && matches!(panel, Some(crate::library::Overlay::Help(_)))
+                {
+                    panel = None;
                     continue;
                 }
                 if k.code == Key::Char('q')
@@ -348,8 +396,13 @@ pub fn run() -> io::Result<()> {
                     }
                     continue;
                 }
-                if home.field.is_none() {
-                    panel = crate::library::Panel::open(k.code, &home.file);
+                if home.field.is_none() || k.code == Key::Char('?') {
+                    let topic = if home.field.is_some() {
+                        "SIMULATION"
+                    } else {
+                        "HOME"
+                    };
+                    panel = crate::library::Overlay::open(k.code, &home.file, topic);
                     if panel.is_some() {
                         continue;
                     }

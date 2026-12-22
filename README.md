@@ -11,7 +11,9 @@ or `make -s tui` for the standard viewer. No trace is needed to start.
 On a clean checkout choose **New simulation**. Tab between fields, Delete
 to clear, then Enter to run. Existing traces are never overwritten. After
 a run, press Enter to return, then Enter to open **Market Explorer**.
-Press **?** for the [built-in guide](docs/explorer.md) or **t** to browse
+Press **?** for the [manual](docs/explorer.md) beside the current view.
+Left and Right switch sections. Up and Down scroll. Esc, q or ? closes
+the manual. Playback stays paused until Space. Press **t** to browse
 saved traces from home, inside Market Explorer or during playback.
 Use the arrows and Enter to choose. Esc cancels. Inside the explorer a
 switch runs report comparison before replacing the current view. Home

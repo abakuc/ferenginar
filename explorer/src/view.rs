@@ -54,9 +54,65 @@ fn start(index: usize, count: usize, height: usize) -> usize {
         .saturating_sub(height / 2)
         .min(count.saturating_sub(height))
 }
-pub fn draw(f: &mut Frame, app: &App, r: &Run) {
-    let area = f.area();
+fn compact(f: &mut Frame, area: Rect, app: &App, r: &Run) {
+    let g = app
+        .playback
+        .as_ref()
+        .map_or(&r.games[app.game], |p| &p.prefix);
+    let mut rows = vec![
+        " Ferenginar · Offline".fg(ICE).bold().into(),
+        format!(" Seed {}", r.seed).fg(MUTED).into(),
+        format!(" Game {} of {}", app.game + 1, r.games.len())
+            .bold()
+            .into(),
+        Line::default(),
+    ];
+    if let Some(p) = &app.playback {
+        rows.push(format!(" PAUSED   Event {}", p.index()).fg(GOLD).into());
+    } else if app.journal {
+        rows.push(
+            match app.filtered.get(app.row) {
+                Some(i) => format!(" Journal   Event {i}"),
+                None => " No matching events".into(),
+            }
+            .fg(GOLD)
+            .into(),
+        );
+    } else {
+        let [_, b, rent, stay, d] = g.counts;
+        rows.push(" TURN MIX".fg(GOLD).bold().into());
+        for (label, n) in [
+            ("Bought", b),
+            ("Rent", rent),
+            ("Stay", stay),
+            ("Declined", d),
+        ] {
+            rows.push(format!(" {label:<12}{n:>10}").into());
+        }
+    }
+    rows.push(Line::default());
+    rows.push(" POSITIONS".fg(GOLD).bold().into());
+    for (i, n) in g.positions.iter().enumerate() {
+        let text = format!(" {:<10}{:>16}", NAMES[i], units(*n));
+        rows.push(
+            if app.account == Some(i) {
+                text.fg(BG).bg(ICE)
+            } else {
+                text.fg(TEXT)
+            }
+            .into(),
+        );
+    }
+    rows.push(Line::default());
+    rows.push(" Esc  Return to dashboard".fg(MUTED).into());
+    f.render_widget(Paragraph::new(rows).fg(TEXT), area);
+}
+
+pub fn draw(f: &mut Frame, area: Rect, app: &App, r: &Run) {
     f.render_widget(Block::default().bg(BG), area);
+    if area.width < f.area().width && area.width < 78 {
+        return compact(f, area, app, r);
+    }
     if area.width < 78 || area.height < 24 {
         f.render_widget(
             Paragraph::new("Resize to 78 × 24 or larger · q quit").fg(GOLD),

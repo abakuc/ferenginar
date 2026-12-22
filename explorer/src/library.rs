@@ -12,7 +12,6 @@ use std::{
     process::Command,
 };
 
-const GUIDE: &str = include_str!("../../docs/explorer.md");
 const CYAN: Color = Color::Rgb(83, 223, 236);
 const MUTED: Color = Color::Rgb(150, 179, 202);
 const BG: Color = Color::Rgb(7, 17, 29);
@@ -65,45 +64,67 @@ pub fn compare(path: &Path) -> io::Result<Run> {
     data::read(result.stdout.as_slice())
 }
 
+pub enum Overlay {
+    Help(crate::manual::Manual),
+    Files(Panel),
+}
+
+impl Overlay {
+    pub fn open(key: Key, active: &Path, topic: &str) -> Option<Self> {
+        match key {
+            Key::Char('?') => Some(Self::Help(crate::manual::Manual::new(topic))),
+            Key::Char('t') => Some(Self::Files(Panel::new(active))),
+            _ => None,
+        }
+    }
+    pub fn key(&mut self, key: Key, height: u16) -> Option<PathBuf> {
+        match self {
+            Self::Help(m) => {
+                m.key(key, height);
+                None
+            }
+            Self::Files(p) => p.key(key, height),
+        }
+    }
+    pub fn draw(panel: Option<&Self>, f: &mut Frame, dashboard: impl FnOnce(&mut Frame, Rect)) {
+        match panel {
+            Some(Self::Files(p)) => p.draw(f),
+            Some(Self::Help(m)) => {
+                let left = m.draw(f);
+                if !left.is_empty() {
+                    dashboard(f, left);
+                }
+            }
+            None => dashboard(f, f.area()),
+        }
+    }
+}
+
 pub struct Panel {
-    traces: Option<Vec<PathBuf>>,
+    traces: Vec<PathBuf>,
     active: PathBuf,
     cursor: usize,
     pub error: bool,
 }
 impl Panel {
-    pub fn open(key: Key, active: &Path) -> Option<Self> {
-        let traces = match key {
-            Key::Char('?') => None,
-            Key::Char('t') => Some(files()),
-            _ => return None,
-        };
-        let cursor = traces
-            .as_ref()
-            .and_then(|v| v.iter().position(|p| p == active))
-            .unwrap_or(0);
-        Some(Self {
+    fn new(active: &Path) -> Self {
+        let traces = files();
+        let cursor = traces.iter().position(|p| p == active).unwrap_or(0);
+        Self {
             traces,
             active: active.into(),
             cursor,
             error: false,
-        })
-    }
-    fn count(&self) -> usize {
-        self.traces
-            .as_ref()
-            .map_or_else(|| GUIDE.lines().count(), Vec::len)
+        }
     }
     fn rows(height: u16) -> usize {
         height.saturating_sub(7).max(1) as usize
     }
     pub fn key(&mut self, k: Key, height: u16) -> Option<PathBuf> {
         let step = Self::rows(height);
-        let max = self
-            .count()
-            .saturating_sub(if self.traces.is_some() { 1 } else { step });
+        let max = self.traces.len().saturating_sub(1);
         self.cursor = match k {
-            Key::Enter => return self.traces.as_ref()?.get(self.cursor).cloned(),
+            Key::Enter => return self.traces.get(self.cursor).cloned(),
             Key::Up | Key::Char('k') => self.cursor.saturating_sub(1),
             Key::Down | Key::Char('j') => self.cursor + 1,
             Key::PageUp => self.cursor.saturating_sub(step),
@@ -134,18 +155,12 @@ impl Panel {
             )
         };
         let rows = Self::rows(a.height);
-        let count = self.count();
-        let start = if self.traces.is_some() {
-            self.cursor.saturating_sub(rows / 2)
-        } else {
-            self.cursor
-        }
-        .min(count.saturating_sub(rows));
-        let title = if self.traces.is_some() {
-            "Saved traces  /  out/"
-        } else {
-            "Help  /  Market Explorer"
-        };
+        let count = self.traces.len();
+        let start = self
+            .cursor
+            .saturating_sub(rows / 2)
+            .min(count.saturating_sub(rows));
+        let title = "Saved traces  /  out/";
         line(
             1,
             Line::from(vec![
@@ -159,71 +174,57 @@ impl Panel {
                 .fg(MUTED),
             ]),
         );
-        if let Some(paths) = &self.traces {
-            let name_width = width as usize - 39;
+        let paths = &self.traces;
+        let name_width = width as usize - 39;
+        line(
+            3,
+            format!("  {:name_width$} {:>20}  Games  Turns", "File", "Seed")
+                .fg(MUTED)
+                .into(),
+        );
+        if paths.is_empty() {
             line(
-                3,
-                format!("  {:name_width$} {:>20}  Games  Turns", "File", "Seed")
+                5,
+                "No traces yet. Choose New simulation on the home screen."
+                    .fg(GOLD)
+                    .into(),
+            );
+        }
+        for (i, path) in paths.iter().enumerate().skip(start).take(rows) {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            let mark = if path == &self.active { "•" } else { " " };
+            let details = preview(path).unwrap_or_else(|| "Unreadable header".into());
+            let row = format!("{mark} {name:name_width$.name_width$} {details}");
+            line(
+                4 + (i - start) as u16,
+                if i == self.cursor {
+                    row.bg(CYAN).fg(BG).bold()
+                } else {
+                    row.white()
+                }
+                .into(),
+            );
+        }
+        if self.error {
+            line(
+                a.height - 3,
+                "Comparison failed. Current trace unchanged. Try another file."
+                    .fg(GOLD)
+                    .into(),
+            );
+        } else if let Some(path) = paths.get(self.cursor) {
+            line(
+                a.height - 3,
+                format!("{}   ·   Header preview only", path.display())
                     .fg(MUTED)
                     .into(),
             );
-            if paths.is_empty() {
-                line(
-                    5,
-                    "No traces yet. Choose New simulation on the home screen."
-                        .fg(GOLD)
-                        .into(),
-                );
-            }
-            for (i, path) in paths.iter().enumerate().skip(start).take(rows) {
-                let name = path.file_name().unwrap_or_default().to_string_lossy();
-                let mark = if path == &self.active { "•" } else { " " };
-                let details = preview(path).unwrap_or_else(|| "Unreadable header".into());
-                let row = format!("{mark} {name:name_width$.name_width$} {details}");
-                line(
-                    4 + (i - start) as u16,
-                    if i == self.cursor {
-                        row.bg(CYAN).fg(BG).bold()
-                    } else {
-                        row.white()
-                    }
-                    .into(),
-                );
-            }
-            if self.error {
-                line(
-                    a.height - 3,
-                    "Comparison failed. Current trace unchanged. Try another file."
-                        .fg(GOLD)
-                        .into(),
-                );
-            } else if let Some(path) = paths.get(self.cursor) {
-                line(
-                    a.height - 3,
-                    format!("{}   ·   Header preview only", path.display())
-                        .fg(MUTED)
-                        .into(),
-                );
-            }
-        } else {
-            for (i, s) in GUIDE.lines().skip(start).take(rows).enumerate() {
-                let item = if s.starts_with('#') {
-                    s.trim_start_matches('#').trim().fg(GOLD).bold()
-                } else {
-                    s.white()
-                };
-                line(4 + i as u16, item.into());
-            }
         }
         line(
             a.height - 1,
-            if self.traces.is_some() {
-                "↑↓ select   Enter choose   PgUp/PgDn   Home/End   Esc cancel"
-            } else {
-                "↑↓ scroll   PgUp/PgDn page   Home/End   Esc back"
-            }
-            .fg(CYAN)
-            .into(),
+            "↑↓ select   Enter choose   PgUp/PgDn   Home/End   Esc cancel"
+                .fg(CYAN)
+                .into(),
         );
     }
 }
@@ -232,11 +233,10 @@ impl Panel {
 mod tests {
     use super::*;
     #[test]
-    fn guide_fits_and_trace_selection_is_bounded() {
-        assert!(GUIDE.lines().all(|l| l.chars().count() <= 68));
+    fn trace_selection_is_bounded() {
         let mut panel = Panel {
             active: "a.jsonl".into(),
-            traces: Some(vec!["a.jsonl".into(), "b.jsonl".into()]),
+            traces: vec!["a.jsonl".into(), "b.jsonl".into()],
             cursor: 0,
             error: false,
         };
@@ -245,7 +245,7 @@ mod tests {
         }
         assert_eq!(panel.key(Key::Enter, 24), Some("b.jsonl".into()));
         assert_eq!(panel.active, Path::new("a.jsonl"));
-        panel.traces = Some(vec![]);
+        panel.traces = vec![];
         assert_eq!(panel.key(Key::Enter, 24), None);
     }
 }

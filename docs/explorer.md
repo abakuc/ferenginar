@@ -1,76 +1,171 @@
-# Market Explorer
+# FERENGINAR(1)
 
-## What am I looking at?
+## HOME
 
-A trace is one saved run of the offline property market. It can
-contain several games. Each game starts with four participants,
-four unowned sites and a treasury. You inspect recorded decisions
-and their financial effects here. No live money moves.
+Run an offline property market.
 
-Seed determines the sequence of sites. Games counts independent
-games in the file. Turns per game excludes four issuance events.
-Each game has its own accounts, sites and event numbers.
+### SYNOPSIS
 
-## Start from home
+    make -s tui
 
-Choose New simulation. Tab moves between seed, games and turns.
-Delete clears a field. Enter runs the model. Esc cancels editing.
-Use 1 to 64 games and 1 to 10,000 turns per game, with at most
-100,000 turns in total. Existing files are preserved.
+### COMMANDS
 
-Press Enter after a run, then Enter again to explore its trace.
-V plays the Abakuc opening and shows the application version.
-Q leaves the explorer or quits from home.
+- `Up/Down` Select an action
+- `Enter` Open the selection
+- `t` Choose a saved trace
+- `v` Show build details
+- `q` Quit Ferenginar
 
-## Choose a trace
+### FIRST RUN
 
-T lists saved JSONL files in out/. The dot marks the current file.
-Use arrows or J/K to move, Home/End to jump and Enter to select.
-Esc cancels. File details are previews from the recorded header.
+Choose New simulation. Press Enter
+to run, then Enter to return and
+Enter again to inspect the trace.
 
-At home, selecting a file prepares it for the next action.
-In the explorer, Enter compares the selected trace with the model.
-Success opens its first game. Failure keeps the previous run.
-Switching in the explorer lasts until you return to home.
+## EXPLORER
 
-## Inspect a game
+Inspect one game at a time.
 
-Up/Down selects a game. Enter opens its accounts. Choose an account
-and press Enter again for its journal. Left or Esc goes back.
-N/P changes game. A shows all events. D toggles declines only.
-Page Up/Down moves ten rows. Home/End jumps to either end.
-M switches between position history and the transfer map.
+### NAVIGATION
 
-The chart shows how positions changed. The flow table shows gross
-movements between accounts. A position is the net of all debits
-and credits. The sum of all five signed positions stays zero.
+- `Up/Down` Select game or account
+- `Enter` Open account or journal
+- `Left` Return one level
+- `n / p` Next or previous game
+- `t` Switch trace
+- `q` Leave the explorer
 
-## Follow a transfer
+### VIEWS
 
-G opens paused playback at the selected journal event or the start
-of a game. Space starts or pauses. Left/Right moves one event.
-Page Up/Down seeks ten events. Home/End jumps to the first or last.
-Plus/minus changes speed. M changes the chart. Esc returns.
+- `m` Chart or transfer map
+- `a` All journal events
+- `d` Show declines only
+- `g` Open paused playback
+- `Space` Start playback
 
-Playback shows only events up to and including the current event.
-Opening help or the trace list pauses playback. Space resumes it.
+## JOURNAL
 
-## Read the amounts
+Inspect one recorded decision.
 
-The treasury issues 100 units to each participant by transfer.
-A purchase pays 30 to the treasury and gives the buyer the site.
-Rent pays 5 to the owner. Staying on your own site and declining
-an unaffordable payment move zero. The journal records both.
+### COMMANDS
 
-Scale 7 means 10,000,000 stored units equal one displayed unit.
-The first four events are issuance. Event 4 is turn 0.
+- `Up/Down` Select an event
+- `PgUp/Dn` Move ten events
+- `Home/End` First or last match
+- `a` Clear account filters
+- `d` Toggle declines only
+- `n / p` Change game
+- `g` Replay from selection
+- `Esc` Return to previous view
 
-## Comparison and replay
+### EXAMPLE
 
-Explorer and Human report compare the recorded model output,
-rules and engine bytes while excluding the source Git revision.
-Strict replay also requires that revision. If a comparison fails,
-keep the original trace and check the build that produced it.
+Press d to isolate declines. Press
+g to inspect the positions when a
+payment was declined.
 
-Verify model runs local model tests. Verify terminal checks the
-viewer and playback. Neither issues an independent qualification.
+## PLAYBACK
+
+Inspect events in time order.
+
+### COMMANDS
+
+- `Space` Play or pause
+- `Left/Right` Step one event
+- `PgUp/Dn` Seek ten events
+- `Home/End` First or last event
+- `+ / -` Faster or slower
+- `m` Chart or transfer map
+- `t` Switch trace
+- `Esc` Leave playback
+
+### TIMING
+
+Only events through the current
+step count. Help and trace selection
+pause playback. Space resumes it.
+
+## TRACES
+
+A trace stores one run as JSONL.
+
+### SELECTION
+
+- `t` List files in out/
+- `Up/Down` Highlight a trace
+- `Enter` Select the file
+- `Esc` Keep the current file
+
+The dot marks the current file.
+Header values are previews only.
+
+### SCOPE
+
+Home keeps its own selection.
+Explorer compares before switching.
+A failed comparison keeps your view.
+
+## SIMULATION
+
+Choose New simulation on Home.
+
+### OPTIONS
+
+- `Seed` Reproduce site choices
+- `Games` 1 to 64 per trace
+- `Turns` 1 to 10,000 per game
+
+Limit of 100,000 turns per trace.
+
+### INPUT
+
+- `Tab` Next field
+- `Delete` Clear field
+- `Enter` Run simulation
+- `Esc` Cancel
+
+Existing files are preserved.
+
+## ACCOUNTING
+
+Four players share four sites.
+
+### EVENTS
+
+- `Issue` Treasury pays 100 each
+- `Buy` Pay 30 for a free site
+- `Rent` Pay 5 to the owner
+- `Stay` Own site, no payment
+- `Decline` Too little cash, no move
+
+### UNITS
+
+10,000,000 stored units equal one
+display unit. Positions sum to zero.
+The map shows gross transfers.
+The chart shows net positions.
+Events 0 to 3 issue funds. Event 4
+starts turn 0.
+
+## VERIFICATION
+
+### REPORT
+
+Explorer and Human report compare
+model output, rules and engine
+bytes. The source revision can vary.
+
+### STRICT REPLAY
+
+    make replay FILE=out/run.jsonl
+
+Requires the original Git revision.
+Keep the trace if comparison fails.
+
+### CHECKS
+
+- `verify` Run model tests
+- `verify-tui` Run viewer tests
+
+Local checks grant no qualification.
+No live money moves.
