@@ -146,6 +146,10 @@ func read(path string) ([]byte, error) {
 	return b, err
 }
 func replay(ctx context.Context, data, wasm, rules []byte) error {
+	return compareTrace(ctx, data, wasm, rules, false)
+}
+
+func compareTrace(ctx context.Context, data, wasm, rules []byte, report bool) error {
 	line, _, ok := bytes.Cut(data, []byte{'\n'})
 	var h Header
 	if !ok || len(line) > 2048 || json.Unmarshal(line, &h) != nil {
@@ -154,6 +158,21 @@ func replay(ctx context.Context, data, wasm, rules []byte) error {
 	expected, err := simulate(ctx, h.Config, wasm, rules)
 	if err != nil {
 		return err
+	}
+	// Reports can span source revisions. Still require canonical header bytes,
+	// matching rules, engine, every event and all terminal positions.
+	if report {
+		header, _, _ := bytes.Cut(expected, []byte{10})
+		var current Header
+		if err := json.Unmarshal(header, &current); err != nil {
+			return err
+		}
+		current.Source = h.Source
+		recorded, err := json.Marshal(current)
+		if err != nil {
+			return err
+		}
+		expected = append(recorded, expected[len(header):]...)
 	}
 	if !bytes.Equal(expected, data) {
 		return errors.New("trace mismatch")
@@ -174,14 +193,15 @@ func save(path string, data []byte) error {
 	return nil
 }
 func run() error {
-	mode := flag.String("mode", "", "model or replay")
+	human := flag.Bool("human", false, "show activity, final positions and site owners")
+	mode := flag.String("mode", "", "model, replay or report")
 	seed := flag.Uint64("seed", 42, "unsigned seed")
 	games := flag.Uint("games", 1, "number of games")
 	turns := flag.Uint("turns", 32, "turns per game")
 	file := flag.String("file", "out/market.jsonl", "local transcript")
 	flag.Parse()
-	if flag.NArg() != 0 || (*mode != "model" && *mode != "replay") || os.Getenv("LATINUM_URL") != "" {
-		return errors.New("only explicit offline model and replay are supported")
+	if flag.NArg() != 0 || (*mode != "model" && *mode != "replay" && *mode != "report") || os.Getenv("LATINUM_URL") != "" {
+		return errors.New("only explicit offline model, replay and report are supported")
 	}
 	wasm, err := read(module)
 	if err != nil {
@@ -194,10 +214,14 @@ func run() error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	var data []byte
-	if *mode == "replay" {
+	if *mode == "replay" || *mode == "report" {
 		data, err = read(*file)
 		if err == nil {
-			err = replay(ctx, data, wasm, rules)
+			if *mode == "report" {
+				err = compareTrace(ctx, data, wasm, rules, true)
+			} else {
+				err = replay(ctx, data, wasm, rules)
+			}
 		}
 	} else {
 		if *games > 64 || *turns > 10000 {
@@ -210,6 +234,14 @@ func run() error {
 	}
 	if err != nil {
 		return err
+	}
+	if *mode == "report" {
+		fmt.Println("Report only · Source revision excluded from comparison")
+	}
+	if *human || *mode == "report" {
+		if err := humanSummary(os.Stdout, data); err != nil {
+			return err
+		}
 	}
 	fmt.Printf("%s · %s · %d bytes · sha256 %s\nModel only. No ledger connection or independent qualification.\n", *mode, *file, len(data), digest(data))
 	return nil
