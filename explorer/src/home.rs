@@ -304,7 +304,7 @@ impl Home {
             row(16, self.status.as_str().fg(GOLD).into());
             row(
                 18,
-                "↑↓ move   Enter open   f next trace   i ASCII intro   q quit"
+                "↑↓ move  Enter open  f trace  i ASCII intro  v version  q quit"
                     .fg(PALE)
                     .into(),
             )
@@ -340,8 +340,13 @@ pub fn run() -> io::Result<()> {
                 {
                     return Ok(false);
                 }
-                if k.code == Key::Char('i') && home.field.is_none() {
-                    if let Err(e) = dive::show(&mut term) {
+                if matches!(k.code, Key::Char('i' | 'v')) && home.field.is_none() {
+                    let display = if k.code == Key::Char('v') {
+                        dive::card
+                    } else {
+                        dive::show
+                    };
+                    if let Err(e) = display(&mut term) {
                         home.status = e.to_string()
                     }
                     continue;

@@ -58,6 +58,19 @@ const FLUKES: &str = r#"          __                      __
 const WIDTH: u16 = 48;
 const FRAMES: usize = 72;
 
+pub fn version() -> [String; 6] {
+    let version = option_env!("FERENGINAR_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"));
+    let revision = option_env!("FERENGINAR_REVISION").unwrap_or("unknown");
+    [
+        "A B A K U C".into(),
+        "shapes light into living systems".into(),
+        format!("Ferenginar v{version}  /  {revision}"),
+        "Market Explorer  |  MIT License".into(),
+        "https://abakuc.com".into(),
+        "https://github.com/abakuc/ferenginar".into(),
+    ]
+}
+
 fn draw(f: &mut Frame, t: usize) {
     let a = f.area();
     let buf = f.buffer_mut();
@@ -66,6 +79,16 @@ fn draw(f: &mut Frame, t: usize) {
             buf.set_string((a.width - s.len() as u16) / 2, row, s, Style::default());
         }
     };
+    let finale = t == FRAMES;
+    if finale && (a.width < WIDTH || a.height < 18) && a.height >= 5 {
+        let lines = version();
+        let y = (a.height - 5) / 2;
+        text(buf, y, &lines[0]);
+        text(buf, y + 1, &lines[2]);
+        text(buf, y + 2, &lines[4]);
+        text(buf, y + 4, "[ any key ]");
+        return;
+    }
     if a.width < WIDTH || a.height < 18 {
         text(buf, a.height / 2, "A B A K U C");
         return;
@@ -112,7 +135,7 @@ fn draw(f: &mut Frame, t: usize) {
             }
         }
         _ => {
-            let age = (t - 53) as u16;
+            let age = (t.min(FRAMES - 1) - 53) as u16;
             let wings = if age % 6 < 4 { WINGS } else { FOLDED };
             sprite(buf, wings, 18, 5 - age / 4);
             if age >= 3 {
@@ -121,8 +144,17 @@ fn draw(f: &mut Frame, t: usize) {
                 sprite(buf, small, 14 - spread, 7 - spread / 3);
                 sprite(buf, small, 31 + spread, 8 - spread / 3);
             }
-            text(buf, top + 12, "A B A K U C");
-            text(buf, top + 13, "shapes light into living systems");
+            let lines = version();
+            let title = top + 12 - age.saturating_sub(13);
+            text(buf, title, &lines[0]);
+            text(buf, title + 1, &lines[1]);
+            if finale {
+                for (i, row) in [(2, 10), (3, 11), (4, 13), (5, 14)] {
+                    text(buf, top + row, &lines[i]);
+                }
+                text(buf, top + 16, "[ any key to continue ]");
+                return;
+            }
         }
     }
     if t >= 9 {
@@ -170,7 +202,7 @@ fn soundtrack() -> Option<Child> {
         .ok()
 }
 pub fn show(term: &mut ratatui::DefaultTerminal) -> io::Result<()> {
-    let _audio = Audio(soundtrack());
+    let audio = Audio(soundtrack());
     let start = Instant::now();
     loop {
         let t = (start.elapsed().as_secs_f64() * 12.) as usize;
@@ -187,8 +219,19 @@ pub fn show(term: &mut ratatui::DefaultTerminal) -> io::Result<()> {
             }
         }
     }
-    Ok(())
+    drop(audio);
+    card(term)
 }
+
+pub fn card(term: &mut ratatui::DefaultTerminal) -> io::Result<()> {
+    loop {
+        term.draw(|f| draw(f, FRAMES))?;
+        if matches!(event::read()?, Event::Key(k) if k.kind == KeyEventKind::Press) {
+            return Ok(());
+        }
+    }
+}
+
 pub fn standalone() -> io::Result<()> {
     if !io::stdout().is_terminal() || !io::stdin().is_terminal() {
         return Err(io::Error::other("Interactive terminal required"));
@@ -206,7 +249,7 @@ mod tests {
     fn frames_are_printable_ascii_and_fit() {
         for (w, h) in [(12, 2), (48, 18), (80, 24), (132, 44)] {
             let mut term = Terminal::new(ratatui::backend::TestBackend::new(w, h)).unwrap();
-            for t in 0..FRAMES {
+            for t in 0..=FRAMES {
                 term.draw(|f| draw(f, t)).unwrap();
                 let b = term.backend().buffer();
                 assert!(b.content.iter().all(|c| c
@@ -219,6 +262,13 @@ mod tests {
                 if w < WIDTH {
                     assert!(s.contains("A B A K U C"));
                     continue;
+                }
+                if t == FRAMES {
+                    for line in version() {
+                        assert!(s.contains(&line));
+                    }
+                    assert!(s.contains("any key to continue"));
+                    assert!(!s.contains("skip"));
                 }
                 match t {
                     0 => assert_eq!(s.trim(), "."),
