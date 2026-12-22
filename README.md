@@ -27,6 +27,19 @@ make simulate MODE=model GAMES=4 TURNS=500 FILE=out/four.jsonl
 make replay FILE=out/four.jsonl
 ```
 
+Add `HUMAN=1` to simulation or replay for activity counts, exact scale-seven
+positions and site ownership. The launcher also accepts `--human`.
+
+```sh
+make -s simulate MODE=model HUMAN=1 FILE=out/example.jsonl
+make -s replay HUMAN=1 FILE=out/example.jsonl
+make -s report FILE=out/market.jsonl
+```
+
+Report reads an existing trace and compares the engine, rules, events and
+positions with a fresh model run. It excludes the source revision so an older
+trace can be displayed. Use replay for the strict comparison.
+
 Replay compares the complete file against a fresh execution using its recorded
 inputs and the current build. Keep the original clean checkout and compiler
 versions. Preserve the printed digest separately if origin or tamper evidence
