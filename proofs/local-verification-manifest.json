@@ -1,0 +1,63 @@
+[
+  {
+    "name": "ferenginar-market",
+    "repo": "ferenginar",
+    "source": "specs/market.allium",
+    "initial": "specs/market.initial.json",
+    "required_yes": {
+      "Purchase": [
+        "available",
+        "balanced",
+        "authorised"
+      ],
+      "Rent": [
+        "available",
+        "balanced",
+        "authorised"
+      ]
+    },
+    "required_state": {
+      "Purchase": {
+        "stage": "vacant"
+      },
+      "Rent": {
+        "stage": "owned"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Purchase",
+        "remove": "    requires: available = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Purchase",
+        "remove": "    requires: balanced = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Purchase",
+        "remove": "    requires: authorised = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Rent",
+        "remove": "    requires: available = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Rent",
+        "remove": "    requires: balanced = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Rent",
+        "remove": "    requires: authorised = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:ea6c431a12918a0133c01a2368c8ca74619cea4312dc98c7e17b8cd8858cdcc4",
+    "initial_sha256": "sha256:98e2431128e779dd49f0c3f9a8e118f1956cfc8a555cc153eb5c5e1fcfa4d84e"
+  }
+]

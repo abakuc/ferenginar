@@ -1,0 +1,52 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { vacant | owned | paid }
+entity Site {
+    stage: Stage
+    funded: Flag
+    matched: Flag
+    scoped: Flag
+}
+given { item: Site }
+rule Purchase {
+    when: Purchase(available, balanced, authorised)
+    requires: item.stage = vacant
+    requires: available = yes
+    requires: balanced = yes
+    requires: authorised = yes
+    ensures: item.stage = owned
+    ensures: item.funded = available
+    ensures: item.matched = balanced
+    ensures: item.scoped = authorised
+}
+rule Rent {
+    when: Rent(available, balanced, authorised)
+    requires: item.stage = owned
+    requires: available = yes
+    requires: balanced = yes
+    requires: authorised = yes
+    ensures: item.stage = paid
+    ensures: item.funded = available
+    ensures: item.matched = balanced
+    ensures: item.scoped = authorised
+}
+invariant SufficientFunds {
+    item.stage = vacant or item.funded = yes
+}
+invariant EqualSides {
+    item.stage = vacant or item.matched = yes
+}
+invariant SameScope {
+    item.stage = vacant or item.scoped = yes
+}
+surface MarketEvents {
+    facing view: Site
+    exposes:
+        view.stage
+        view.funded
+        view.matched
+        view.scoped
+    provides:
+        Purchase(available: Flag, balanced: Flag, authorised: Flag)
+        Rent(available: Flag, balanced: Flag, authorised: Flag)
+}
