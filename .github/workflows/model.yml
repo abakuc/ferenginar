@@ -19,6 +19,7 @@ jobs:
           set -euo pipefail
           rustup toolchain install 1.85.1 --profile minimal --component rustfmt,clippy --target wasm32-unknown-unknown
           make verify
+          make verify-tui
           (cd domain && go test -mod=readonly -race ./...)
       - name: Record and replay a bounded model on a fresh process
         run: |

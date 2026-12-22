@@ -45,6 +45,43 @@ inputs and the current build. Keep the original clean checkout and compiler
 versions. Preserve the printed digest separately if origin or tamper evidence
 matters. A matching replay alone cannot authenticate a scenario.
 
+## Explore a saved trace
+
+Run `make -s tui` or `make -s tui FILE=out/four.jsonl` from the checkout.
+Use a Linux terminal at least 78 columns by 24 rows. At 34 rows or 156
+columns the position history and transfer map appear together. The first
+build needs curl, tar, xz, sha256sum and network access for the pinned
+Gooey sources, Zig toolchain and Rust crates. No display server is needed.
+
+Select Game 2 with Down, press Enter to see the accounts and press Enter
+again to inspect P1’s events. Press `d` to isolate declines involving P1.
+The lower panel shows the before and after positions of both parties.
+The market table divides declines by all turns, including stays. The map
+shows gross amounts paid from rows to columns. Sparklines sample positions
+at the end of each interval. Inspect the journal for exact intermediate values.
+
+| Key | Action |
+| --- | --- |
+| ↑ ↓ or k j | Move selection |
+| Enter or → | Open game, then account |
+| ← or Esc | Go back |
+| m | Switch history and transfer map |
+| a | Open all events for the current game |
+| d | Toggle declined payments for the current selection |
+| n or p | Next or previous game |
+| Home, End, PgUp, PgDn | Jump to a boundary or move ten rows |
+| q | Quit |
+
+This is a read-only report. The Go launcher compares the exact trace bytes
+with a model run, excluding the source revision, before passing those same
+bytes to the viewer. Strict replay remains separate.
+
+The experimental [Gooey](https://github.com/duanebester/gooey/tree/8ef2587163accb0b2ecdd604cdc336cd8cd464a3)
+layout adapter computes the panel geometry in terminal cells through its
+pinned internal Zig layout engine. Ratatui paints cells and Crossterm handles
+input. This adapter is local to Ferenginar. The model requires none of these
+dependencies. Run `make verify-tui` for the explorer checks.
+
 ## Scope
 
 The [market rules](specs/market.md), [finite model](specs/market.allium),
