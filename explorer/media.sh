@@ -3,7 +3,7 @@
 set -euo pipefail
 ref=e69a81b50029ca1da0d5c9dfdbfd6379c8846644
 case "$1" in
-    dive) sha=837c48d83c2d151ae02777cb7b59076b3474f0800c423ca158527e42010d9c08 ;;
+    terminal) sha=2145ea1cc8404008ec2e0f7b25f63c0badb4bcfecd50a95cd12a30ca578092ed ;;
     *) exit 2 ;;
 esac
 mkdir -p out

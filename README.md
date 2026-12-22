@@ -15,19 +15,23 @@ Use **f** to cycle through saved JSONL files in out/. **q** leaves the
 explorer and returns to the menu. The other actions execute the listed
 Make targets, including local verification. They cannot issue a proof receipt.
 
-The menu opens immediately. Press **v** for Version. A dot becomes a brain,
-a whale dives and butterflies appear. The sequence ends with the Abakuc
+The menu opens immediately. Press **v** for Version.
+The 18.5-second ASCII opening follows a dot into a rotating spiral
+that flattens into a brain.
+The brain becomes a whale swimming past galaxies.
+It dives between chips and breaks into butterflies that slowly form the wave.
+The sequence ends with the Abakuc
 light wave above the build details and links. Press a key to skip to the
 wave and another to return. Set `REDUCE_MOTION=1` for the still screen or
 `NO_COLOR=1` for monochrome ASCII. Redirected version output is plain text.
 Sound is opt-in.
-`SOUND=1` uses FFplay and caches the checksum-verified short
+`SOUND=1` uses FFplay and caches the checksum-verified terminal
 [Origin cut and score](https://github.com/abakuc/design-system/tree/e69a81b50029ca1da0d5c9dfdbfd6379c8846644/media/origin/v1)
 on first playback. The full film remains available there.
 
 ```sh
 make -s version                 # animated version screen
-make -s version SOUND=1           # with the short soundtrack
+make -s version SOUND=1         # with the full score at double speed
 make -s tui INTRO=1             # play before home unless REDUCE_MOTION=1
 make -s explore GRAPHS=1        # directly open the selected trace
 ```
