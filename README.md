@@ -19,7 +19,7 @@ The menu opens immediately. Press **v** for Version.
 The 18.5-second ASCII opening follows a dot into a rotating spiral
 that flattens into a brain.
 The brain becomes a whale swimming past galaxies.
-It dives between chips and breaks into butterflies that gather into a heart.
+It dives between chips and breaks into butterflies that slowly form the wave.
 The sequence ends with the Abakuc
 light wave above the build details and links. Press a key to skip to the
 wave and another to return. Set `REDUCE_MOTION=1` for the still screen or

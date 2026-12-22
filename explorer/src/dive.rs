@@ -40,17 +40,9 @@ const DIVING: &str = r#" __       __
              \   __.-'
               '-'"#;
 
-const FLUKES: &str = r#"          __                      __
-          \ `--..__        __..--' /
-           '.      `-.  .-'      .'
-             '---.    \/    .---'
-                  \        /
-                   |      |
-                   |      |
-                  /        \"#;
 const WIDTH: u16 = 48;
 const FRAMES: usize = 222;
-const CARD: usize = 209;
+const CARD: usize = 213;
 
 pub fn version() -> [String; 6] {
     let version = option_env!("FERENGINAR_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"));
@@ -286,9 +278,9 @@ mod tests {
                 match t {
                     0 => assert_eq!(s.trim(), "."),
                     53..=80 => assert!(s.contains(".----.")),
-                    96..=125 => assert!(s.contains("o    _______")),
-                    126..=150 => assert!(s.contains("+-------+")),
-                    183..=195 => assert!(s.matches(">i<").count() >= 10),
+                    96..=119 => assert!(s.contains("o    _______")),
+                    120..=159 => assert!(s.contains("+-------+")),
+                    175..=181 => assert!(s.matches(">i<").count() >= 4),
                     CARD.. => {
                         assert!(s.contains(".-==-."));
                         assert!(!s.contains("(*)"));
