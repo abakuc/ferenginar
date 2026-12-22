@@ -1,0 +1,175 @@
+mod data;
+mod view;
+use crossterm::event::{self, Event as Input, KeyCode as Key, KeyEventKind, KeyModifiers};
+use data::{Kind, Market, Run};
+use std::io::{self, IsTerminal};
+
+#[derive(Default)]
+struct App {
+    game: usize,
+    account: Option<usize>,
+    journal: bool,
+    matrix: bool,
+    declines: bool,
+    row: usize,
+    filtered: Vec<usize>,
+}
+
+impl App {
+    fn select(&mut self, g: &Market) {
+        self.row = 0;
+        self.filtered = g
+            .events
+            .iter()
+            .filter(|e| {
+                self.account.is_none_or(|a| e.from == a || e.to == a)
+                    && (!self.declines || e.kind == Kind::Decline)
+            })
+            .map(|e| e.index)
+            .collect();
+    }
+    fn key(&mut self, k: Key, r: &Run) {
+        use Key::*;
+        let g = &r.games[self.game];
+        match k {
+            Char('m') if !self.journal => self.matrix = !self.matrix,
+            Left | Esc | Backspace | Char('h') => {
+                if self.journal {
+                    self.journal = false;
+                    self.declines = false;
+                } else {
+                    self.account = None;
+                }
+            }
+            Enter | Right | Char('l') if !self.journal => {
+                if self.account.is_some() {
+                    self.journal = true;
+                    self.select(g)
+                } else {
+                    self.account = Some(1)
+                }
+            }
+            Char('a') => {
+                self.account = None;
+                self.journal = true;
+                self.declines = false;
+                self.select(g)
+            }
+            Char('d') => {
+                self.declines = !self.declines;
+                self.journal = true;
+                self.select(g)
+            }
+            Char('n' | 'p') => {
+                let total = r.games.len();
+                self.game = (self.game + if k == Char('n') { 1 } else { total - 1 }) % total;
+                if self.journal {
+                    self.select(&r.games[self.game])
+                }
+            }
+            _ => {
+                let (cursor, max) = if self.journal {
+                    (&mut self.row, self.filtered.len().saturating_sub(1))
+                } else if let Some(a) = &mut self.account {
+                    (a, 4)
+                } else {
+                    (&mut self.game, r.games.len() - 1)
+                };
+                *cursor = match k {
+                    Up | Char('k') => cursor.saturating_sub(1),
+                    Down | Char('j') => (*cursor + 1).min(max),
+                    PageUp => cursor.saturating_sub(10),
+                    PageDown => (*cursor + 10).min(max),
+                    Home => 0,
+                    End => max,
+                    _ => *cursor,
+                };
+            }
+        }
+    }
+}
+fn main() -> io::Result<()> {
+    if !io::stdout().is_terminal() || io::stdin().is_terminal() {
+        return Err(io::Error::other("Run make tui in an interactive terminal"));
+    }
+    let run = data::read(io::stdin().lock())?;
+    let mut terminal = ratatui::try_init()?;
+    let result = (|| {
+        let mut app = App::default();
+        loop {
+            terminal.draw(|frame| view::draw(frame, &app, &run))?;
+            if let Input::Key(k) = event::read()? {
+                if k.kind == KeyEventKind::Release {
+                    continue;
+                }
+                if k.code == Key::Char('q')
+                    || (k.code == Key::Char('c') && k.modifiers.contains(KeyModifiers::CONTROL))
+                {
+                    return Ok(());
+                }
+                app.key(k.code, &run);
+            }
+        }
+    })();
+    ratatui::restore();
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ratatui::{backend::TestBackend, Terminal};
+
+    fn fixture() -> String {
+        let mut s =
+            String::from("{\"scale\":7,\"config\":{\"seed\":\"42\",\"games\":1,\"turns\":1}}\n");
+        s.push_str(
+            include_str!("../../domain/journal.jsonl")
+                .lines()
+                .take(5)
+                .collect::<Vec<_>>()
+                .join("\n")
+                .as_str(),
+        );
+        s.push_str("\n{\"positions\":[\"-3700000000\",\"700000000\",\"1000000000\",\"1000000000\",\"1000000000\"],\"owners\":[0,1,0,0]}\n");
+        s
+    }
+    fn screen(app: &App, r: &Run, w: u16, h: u16) -> String {
+        let mut term = Terminal::new(TestBackend::new(w, h)).unwrap();
+        term.draw(|f| view::draw(f, app, r)).unwrap();
+        term.backend()
+            .buffer()
+            .content
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect()
+    }
+    #[test]
+    fn inspect_and_filter() {
+        let r = data::read(fixture().as_bytes()).unwrap();
+        let mut a = App::default();
+        assert!(screen(&a, &r, 40, 10).contains("Resize"));
+        assert!(screen(&a, &r, 78, 24).contains("POSITION HISTORY"));
+        a.key(Key::Enter, &r);
+        assert!(screen(&a, &r, 80, 24).contains("Sites owned"));
+        a.key(Key::Char('m'), &r);
+        assert!(screen(&a, &r, 80, 24).contains("TRANSFER MAP"));
+        assert_eq!(r.games[0].flows[1][0], 300000000);
+        a.key(Key::Enter, &r);
+        assert_eq!(a.filtered, [0, 4]);
+        a.key(Key::End, &r);
+        assert!(screen(&a, &r, 120, 36).contains("30 units"));
+        a.key(Key::Char('d'), &r);
+        assert!(screen(&a, &r, 80, 24).contains("No matching"));
+        a.key(Key::Char('a'), &r);
+        assert_eq!(a.filtered.len(), 5);
+        a.key(Key::Esc, &r);
+        assert!(!a.journal);
+    }
+    #[test]
+    fn incomplete_or_inconsistent_input() {
+        assert!(data::read(fixture().lines().next().unwrap().as_bytes()).is_err());
+        assert!(data::read(fixture().replace("700000000", "700000001").as_bytes()).is_err());
+        assert_eq!(data::units(-1), "-0.0000001");
+    }
+}

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"strconv"
 	"time"
 
@@ -193,6 +194,7 @@ func save(path string, data []byte) error {
 	return nil
 }
 func run() error {
+	tui := flag.Bool("tui", false, "explore a compared report in a terminal")
 	human := flag.Bool("human", false, "show activity, final positions and site owners")
 	mode := flag.String("mode", "", "model, replay or report")
 	seed := flag.Uint64("seed", 42, "unsigned seed")
@@ -200,6 +202,9 @@ func run() error {
 	turns := flag.Uint("turns", 32, "turns per game")
 	file := flag.String("file", "out/market.jsonl", "local transcript")
 	flag.Parse()
+	if *tui && (*mode != "report" || *human) {
+		return errors.New("--tui requires report mode without --human")
+	}
 	if flag.NArg() != 0 || (*mode != "model" && *mode != "replay" && *mode != "report") || os.Getenv("LATINUM_URL") != "" {
 		return errors.New("only explicit offline model, replay and report are supported")
 	}
@@ -234,6 +239,13 @@ func run() error {
 	}
 	if err != nil {
 		return err
+	}
+	if *tui {
+		viewer := exec.Command("./explorer/target/debug/market-explorer")
+		viewer.Stdin = bytes.NewReader(data)
+		viewer.Stdout = os.Stdout
+		viewer.Stderr = os.Stderr
+		return viewer.Run()
 	}
 	if *mode == "report" {
 		fmt.Println("Report only · Source revision excluded from comparison")
