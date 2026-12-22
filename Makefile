@@ -6,7 +6,7 @@ FILE ?= out/market.jsonl
 HUMAN ?= 0
 HUMAN_FLAG = $(if $(filter 1 true yes,$(HUMAN)),--human)
 export MODE SEED GAMES TURNS FILE
-.PHONY: build simulate replay report tui verify verify-tui
+.PHONY: build simulate replay report tui explore intro verify verify-tui
 build:
 	cargo build --locked --release --lib --target wasm32-unknown-unknown
 	mkdir -p out
@@ -18,12 +18,17 @@ replay: build
 	./out/market -mode replay -file "$$FILE" $(HUMAN_FLAG)
 report: build
 	@./out/market -mode report -file "$$FILE"
-tui: build
+intro: INTRO = full
+export INTRO SOUND REDUCE_MOTION
+tui explore intro: build
 ifeq ($(GRAPHS),1)
 	@cargo build --quiet --locked --manifest-path mermaid/Cargo.toml
 endif
 	@cargo build --quiet --locked --manifest-path explorer/Cargo.toml
-	@FERENGINAR_GRAPHS=$(if $(filter 1,$(GRAPHS)),1,0) ./out/market --mode report --tui --file "$$FILE"
+	@export FERENGINAR_GRAPHS=$(if $(filter 1,$(GRAPHS)),1,0); \
+	if [ "$@" = intro ]; then ./explorer/target/debug/market-explorer --intro; \
+	elif [ "$@" = tui ]; then ./explorer/target/debug/market-explorer --home; \
+	else ./out/market --mode report --tui --file "$$FILE"; fi
 verify-tui: build
 	cargo fmt --manifest-path mermaid/Cargo.toml --check
 	cargo build --locked --manifest-path mermaid/Cargo.toml
