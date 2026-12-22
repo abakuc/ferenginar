@@ -157,5 +157,60 @@
     ],
     "source_sha256": "sha256:c99e960746c849390ce1e3520d6400378024da57defa4962eacd8981d2646bef",
     "initial_sha256": "sha256:afcfc057dd43fbdf6cbd72a39507449f68124e1e386e24ef9e9c132a62e1f978"
+  },
+  {
+    "name": "ferenginar-home",
+    "repo": "ferenginar",
+    "source": "specs/home.allium",
+    "initial": "specs/home.initial.json",
+    "required_yes": {
+      "ShowMenu": [
+        "ready"
+      ],
+      "Launch": [
+        "selected",
+        "allowed"
+      ],
+      "Complete": [
+        "success"
+      ],
+      "Fail": [
+        "errorSeen"
+      ]
+    },
+    "required_state": {
+      "ShowMenu": {
+        "stage": "intro"
+      },
+      "Launch": {
+        "stage": "menu"
+      },
+      "Complete": {
+        "stage": "running"
+      },
+      "Fail": {
+        "stage": "running"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Launch",
+        "remove": "    requires: selected = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Launch",
+        "remove": "    requires: allowed = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Complete",
+        "remove": "    requires: success = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:9b08126a1d6b0872a28a27f6b7f3b14aef3aff5f12fac7244dbffcee6a1e84e4",
+    "initial_sha256": "sha256:4a70ff26d1005aef1370185ee64e7c3458e7db3d664f4981f271a12ef9360d75"
   }
 ]
