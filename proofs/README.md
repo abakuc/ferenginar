@@ -19,3 +19,10 @@ Run the same protected finite gate on both entries. The two self-transitions
 (Tick and Seek) intentionally abstract away the actual event number.
 See [the contract](../specs/playback.md) for assumptions and concrete tests.
 This model was added after the original static explorer and before playback.
+
+## Terminal home
+
+The [launcher contract](../specs/home.md) covers selection of a known action
+and successful exit. Three additional controls remove the selection,
+allowlist and exit guards one at a time. These checks cover one invocation.
+They give no authority to an animation, a timer or an external command.

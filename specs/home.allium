@@ -1,0 +1,72 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { intro | menu | running | completed | failed }
+entity Launcher {
+    stage: Stage
+    chosen: Flag
+    listed: Flag
+    clean: Flag
+}
+given { item: Launcher }
+rule ShowMenu {
+    when: ShowMenu(ready)
+    requires: item.stage = intro
+    requires: ready = yes
+    ensures: item.stage = menu
+    ensures: item.chosen = no
+    ensures: item.listed = no
+    ensures: item.clean = no
+}
+rule Launch {
+    when: Launch(selected, allowed)
+    requires: item.stage = menu
+    requires: selected = yes
+    requires: allowed = yes
+    ensures: item.stage = running
+    ensures: item.chosen = selected
+    ensures: item.listed = allowed
+    ensures: item.clean = no
+}
+rule Complete {
+    when: Complete(success)
+    requires: item.stage = running
+    requires: success = yes
+    ensures: item.stage = completed
+    ensures: item.chosen = item.chosen
+    ensures: item.listed = item.listed
+    ensures: item.clean = success
+}
+rule Fail {
+    when: Fail(errorSeen)
+    requires: item.stage = running
+    requires: errorSeen = yes
+    ensures: item.stage = failed
+    ensures: item.chosen = item.chosen
+    ensures: item.listed = item.listed
+    ensures: item.clean = no
+}
+invariant ExplicitSelection {
+    item.stage = intro or item.stage = menu or item.chosen = yes
+}
+invariant KnownCommand {
+    item.stage = intro or item.stage = menu or item.listed = yes
+}
+invariant NoFalseSuccess {
+    item.stage = completed or item.clean = no
+}
+invariant CleanCompletion {
+    item.stage = intro or item.stage = menu or item.stage = running or item.stage = failed or item.clean = yes
+}
+surface Terminal {
+    facing view: Launcher
+    exposes:
+        view.stage
+        view.chosen
+        view.listed
+        view.clean
+    provides:
+        ShowMenu(ready: Flag)
+        Launch(selected: Flag, allowed: Flag)
+        Complete(success: Flag)
+        Fail(errorSeen: Flag)
+}
