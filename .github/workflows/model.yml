@@ -27,7 +27,7 @@ jobs:
         run: |
           set -euo pipefail
           test -z "$(gofmt -l cmd)"
-          if make simulate; then exit 1; fi
+          if LATINUM_URL=https://example.invalid make simulate FILE=out/unapproved.jsonl; then exit 1; fi
           if LATINUM_URL=https://example.invalid make simulate MODE=model; then exit 1; fi
           /usr/bin/time -v -o out/resources.txt ./out/market -mode model -seed 42 -games 4 -turns 500 -file out/market.jsonl
           ./out/market -mode replay -file out/market.jsonl

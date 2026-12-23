@@ -44,6 +44,31 @@ make -s tui INTRO=1             # play before home unless REDUCE_MOTION=1
 make -s explore GRAPHS=1        # directly open the selected trace
 ```
 
+## Run against a disposable Latinum installation
+
+On Linux x86-64 with the model toolchain, Docker Compose, OpenSSL, curl,
+tar and unzip, use a fresh output path for each run.
+
+```sh
+make simulate PROVIDER=aws SEED=42 GAMES=2 TURNS=96 FILE=out/connected.jsonl
+```
+
+Choose aws, cloudflare or gcp. The connected default checks the pinned
+Latinum archive, starts a private installation and verifies scoped TLS
+readiness. No cloud account is needed. Wait for the final comparison and
+cleanup before using the results. The JSONL file is the model input.
+Its .receipts companion records accepted requests and reconciliation
+after package removal. Keep .install.log private. A failure preserves
+diagnostics and never switches to offline success. Do not resubmit an
+unknown outcome. Reconcile the original request first.
+
+For an operator-managed synthetic target, set LATINUM_URL and independently
+approve the same HTTPS origin in LATINUM_ALLOWED_ORIGIN. Set LATINUM_TOKENS_FILE
+to a private JSON array of scoped bearer sessions, in synthetic-1,
+synthetic-2 order. The operator handles renewal. No external target is
+started or stopped. Use fresh scopes per run. Game N uses ledger 80000+N.
+The current bound is 1024 instructions per game, including registrations
+and both steps of each purchase. See [connected execution](specs/connected.md).
 ## Try the offline model
 
 From a clean Git checkout on Linux, install Git, Make, Go 1.27.4 and rustup.
@@ -150,9 +175,6 @@ The [market rules](specs/market.md), [finite model](specs/market.allium),
 what is covered. CI compares native Rust and Wasm outputs and records runtime
 and memory measurements separately from the deterministic trace.
 
-The default connected path deliberately refuses to run until the external
-Latinum installation and authenticated client are available. No direct ledger,
-broker or provider access. This is model evidence only. No customer data,
-real funds, deployment, economic advice or independent qualification.
+Synthetic fixtures only. No real funds, production support, economic advice or independent qualification.
 
 Public documentation is planned at https://abakuc.com/docs/ferenginar.

@@ -11,7 +11,7 @@ The catalogue only projects templates. Removal must invalidate the projection
 and preserve the original definition for audit. Reconstruct financial positions
 from transfer references, asset, scale, debit and credit account IDs and whole
 amounts independently of display labels. The fixture covers a synthetic journal
-only. Connected history readback still requires the Latinum integration.
+only. The connected adapter removes the projection before reading back statements and reconciling all five accounts.
 
 Run `cd domain && go test -race ./...` against the pinned public Latinum
 catalogue. This separate test module keeps the model usable without Latinum.

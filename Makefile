@@ -1,11 +1,12 @@
 MODE ?= connected
+PROVIDER ?= aws
 SEED ?= 42
 GAMES ?= 1
 TURNS ?= 32
 FILE ?= out/market.jsonl
 HUMAN ?= 0
 HUMAN_FLAG = $(if $(filter 1 true yes,$(HUMAN)),--human)
-export MODE SEED GAMES TURNS FILE
+export MODE PROVIDER SEED GAMES TURNS FILE
 .PHONY: build simulate replay report tui explore intro version verify verify-tui
 export FERENGINAR_REVISION := $(shell git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)
 export FERENGINAR_VERSION := $(shell awk -F'"' '/^version = /{print $$2;exit}' Cargo.toml)
@@ -14,8 +15,14 @@ build:
 	mkdir -p out
 	go build -trimpath -ldflags "-X main.revision=$$(git rev-parse HEAD)" -o out/market ./cmd/market
 simulate: build
-	@test "$$MODE" = model && test -z "$$LATINUM_URL" || { echo "Connected mode unavailable. Use MODE=model for offline simulation." >&2; exit 1; }
-	./out/market -mode model -seed "$$SEED" -games "$$GAMES" -turns "$$TURNS" -file "$$FILE" $(HUMAN_FLAG)
+	@case "$$MODE" in \
+	  model) test -z "$$LATINUM_URL" && ./out/market -mode model -seed "$$SEED" -games "$$GAMES" -turns "$$TURNS" -file "$$FILE" $(HUMAN_FLAG) ;; \
+	  connected) set -e; \
+	    (cd domain && GOWORK=off go build -mod=readonly -trimpath -o ../out/connect ./cmd/connect); \
+	    env -u LATINUM_URL ./out/market -mode model --prepare -seed "$$SEED" -games "$$GAMES" -turns "$$TURNS" -file "$$FILE" $(HUMAN_FLAG); \
+	    exec ./out/connect "$$FILE" "$$PROVIDER" ;; \
+	  *) echo 'Expected MODE=model or connected' >&2; exit 2 ;; \
+	esac
 replay: build
 	./out/market -mode replay -file "$$FILE" $(HUMAN_FLAG)
 report: build

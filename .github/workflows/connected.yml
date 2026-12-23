@@ -1,0 +1,45 @@
+name: Connected synthetic market
+on: [pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  market:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        provider: [aws, cloudflare, gcp]
+    env:
+      GOFLAGS: -p=2
+      GOWORK: 'off'
+      PROVIDER: ${{ matrix.provider }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - run: rustup toolchain install 1.85.1 --profile minimal --target wasm32-unknown-unknown
+      - name: Compare two isolated games and confirm owned cleanup
+        run: |
+          set -euo pipefail
+          make simulate SEED=42 GAMES=2 TURNS=96
+          grep -qx '{"outcome":"compared"}' out/market.jsonl.receipts
+          test "$(grep -c '"packageRemoved":true' out/market.jsonl.receipts)" -eq 2
+          grep -E '^Cleaned latinum-' out/market.jsonl.install.log
+          git rev-parse HEAD >out/revision
+          sha256sum out/{market.jsonl,market.jsonl.receipts,revision} >out/connected.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: synthetic-${{ matrix.provider }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            out/market.jsonl
+            out/market.jsonl.receipts
+            out/revision
+            out/connected.sha256
+          if-no-files-found: warn
+          retention-days: 30
