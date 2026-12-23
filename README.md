@@ -47,6 +47,8 @@ make -s explore GRAPHS=1        # directly open the selected trace
 ## Try the offline model
 
 From a clean Git checkout on Linux, install Git, Make, Go 1.27.4 and rustup.
+The optional explorer uses Rust 1.99.0. Install it with `rustup toolchain install 1.99.0 --profile minimal --component rustfmt,clippy`.
+
 The pinned Rust 1.85.1 toolchain includes the wasm32-unknown-unknown target.
 The first build downloads the toolchain and Go dependencies. Running the
 compiled simulation uses no network, credentials, cloud account or ledger.
