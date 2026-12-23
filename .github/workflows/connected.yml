@@ -32,6 +32,9 @@ jobs:
           grep -E '^Cleaned latinum-' out/market.jsonl.install.log
           git rev-parse HEAD >out/revision
           sha256sum out/{market.jsonl,market.jsonl.receipts,revision} >out/connected.sha256
+      - name: Check owned cancellation with host ports occupied
+        working-directory: domain
+        run: FERENGINAR_LIFECYCLE_PROFILE="$PROVIDER" go test -mod=readonly -count=1 -run "^TestOwnedCancellation$" -v ./cmd/connect
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
