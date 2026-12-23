@@ -11,12 +11,12 @@ fetch() {
             sources=("https://pkg.hexops.org/zig/${file##*/}" "https://zig.linus.dev/zig/${file##*/}" "$url")
         fi
         for candidate in "${sources[@]}"; do
-            if curl --proto '=https' -fsSL --connect-timeout 8 --max-time 75 --max-filesize 67108864 "$candidate" -o "$file.tmp.$" &&
-               echo "$sha  $file.tmp.$" | sha256sum -c -; then
-                mv "$file.tmp.$" "$file"
+            if curl --proto '=https' -fsSL --connect-timeout 8 --max-time 75 --max-filesize 67108864 "$candidate" -o "$file.tmp.$$" &&
+               echo "$sha  $file.tmp.$$" | sha256sum -c -; then
+                mv "$file.tmp.$$" "$file"
                 break
             fi
-            rm -f "$file.tmp.$"
+            rm -f "$file.tmp.$$"
         done
     fi
     echo "$sha  $file" | sha256sum -c -
