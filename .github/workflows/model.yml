@@ -18,8 +18,10 @@ jobs:
         run: |
           set -euo pipefail
           rustup toolchain install 1.85.1 --profile minimal --component rustfmt,clippy --target wasm32-unknown-unknown
+          rustup toolchain install 1.99.0 --profile minimal --component rustfmt,clippy
           make verify
           make verify-tui
+          cargo +1.99.0 tree --locked --manifest-path explorer/Cargo.toml -i lru@0.18.5
           (cd domain && go test -mod=readonly -race ./...)
       - name: Record and replay a bounded model on a fresh process
         run: |
