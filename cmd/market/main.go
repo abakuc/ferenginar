@@ -194,6 +194,7 @@ func save(path string, data []byte) error {
 	return nil
 }
 func run() error {
+	prepare := flag.Bool("prepare", false, "identify a model trace as input for a separate connected comparison")
 	tui := flag.Bool("tui", false, "explore a compared report in a terminal")
 	compared := flag.Bool("compared-jsonl", false, "write the exact compared report bytes for the viewer")
 	human := flag.Bool("human", false, "show activity, final positions and site owners")
@@ -203,6 +204,9 @@ func run() error {
 	turns := flag.Uint("turns", 32, "turns per game")
 	file := flag.String("file", "out/market.jsonl", "local transcript")
 	flag.Parse()
+	if *prepare && *mode != "model" {
+		return errors.New("prepare requires model mode")
+	}
 	if *compared && (*mode != "report" || *human || *tui) {
 		return errors.New("--compared-jsonl requires plain report mode")
 	}
@@ -262,6 +266,10 @@ func run() error {
 		if err := humanSummary(os.Stdout, data); err != nil {
 			return err
 		}
+	}
+	if *prepare {
+		fmt.Printf("Prepared model trace %s · sha256 %s. Awaiting ledger comparison.\n", *file, digest(data))
+		return nil
 	}
 	fmt.Printf("%s · %s · %d bytes · sha256 %s\nModel only. No ledger connection or independent qualification.\n", *mode, *file, len(data), digest(data))
 	return nil

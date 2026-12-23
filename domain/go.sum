@@ -1,5 +1,5 @@
-github.com/abakuc/latinum v0.0.0-20261222142211-04779df7c58c h1:LyHT6ausfsj2wLWR9qwsjIWSYcXY/9QJ6RR76kbbWFA=
-github.com/abakuc/latinum v0.0.0-20261222142211-04779df7c58c/go.mod h1:0zj+OTD6LV8yiz4FSmkROjsBVRXE/+/JXgTU8rx5/PI=
+github.com/abakuc/latinum v0.0.0-20261223185441-020f5800f7b7 h1:cp7eDFmy/BsUARs6uJ6Csx+eklOTRWC1Xx57uya+NHU=
+github.com/abakuc/latinum v0.0.0-20261223185441-020f5800f7b7/go.mod h1:hVrYcNqnneIeNuXHfx5LpWclzLHZTzi/j9jEHUbIyM0=
 go.yaml.in/yaml/v3 v3.0.4 h1:tfq32ie2Jv2UxXFdLJdh3jXuOzWiL1fo0bu/FbuKpbc=
 go.yaml.in/yaml/v3 v3.0.4/go.mod h1:DhzuOOF2ATzADvBadXxruRBLzYTpT36CKvDb3+aBEFg=
 gopkg.in/check.v1 v0.0.0-20161208181325-20d25e280405 h1:yhCVgyC4o1eVCa2tZl7eS0r+SDo693bJlVdllGtEeKM=
