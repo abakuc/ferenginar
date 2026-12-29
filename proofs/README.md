@@ -26,3 +26,12 @@ The [launcher contract](../specs/home.md) covers selection of a known action
 and successful exit. Three additional controls remove the selection,
 allowlist and exit guards one at a time. These checks cover one invocation.
 They give no authority to an animation, a timer or an external command.
+
+## EV-01
+
+The [energy model](../specs/energy.allium) represents one positive interval.
+Measure requires ordered evidence from a dedicated register. Price requires
+eligibility and exact arithmetic. Four single-guard removals exercise these
+obligations. Invalid intervals and unresolved credits cannot advance to priced.
+The model assumes correct classification. Wasm arithmetic, duplicate detection,
+digest binding and connected readback require separate implementation checks.

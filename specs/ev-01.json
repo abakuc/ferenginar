@@ -1,0 +1,25 @@
+{
+  "scenario": "EV-01",
+  "revision": 1,
+  "session": "session-1",
+  "register": "connector-1-import",
+  "vehicle": "vehicle-1",
+  "assignment": {"revision": 1, "eligible": true, "driver": "driver-1", "fleet": "fleet-1"},
+  "tariff": {"revision": 1, "gbp7_per_kwh": "700000"},
+  "observations": [
+    {"id": "open", "sequence": 1, "at": "2026-12-01T00:00:00Z", "wh": "100000"},
+    {"id": "close", "sequence": 2, "at": "2026-12-01T05:00:00Z", "wh": "133000"}
+  ],
+  "delivery_order": ["open", "close", "close"],
+  "faults": ["lose_credit_reply_after_commit", "restart_host"],
+  "expected": {
+    "postings": [
+      {"purpose": "delivery", "asset": "KWH", "scale": 7, "debit": "connector-supply", "credit": "vehicle-consumption", "amount": "330000000"},
+      {"purpose": "credit", "asset": "GBP", "scale": 7, "debit": "fleet-expense", "credit": "driver-payable", "amount": "23100000"}
+    ],
+    "pending": {"KWH": "0", "GBP": "0"},
+    "credit_sends": 1,
+    "after_restart": "lookup_original_credit",
+    "after_exact_readback": "reconciled"
+  }
+}

@@ -54,7 +54,7 @@ verify-tui: build
 	if ./out/market --mode report --compared-jsonl --file "$$d/invalid" >"$$d/refused" 2>/dev/null; then exit 1; fi; \
 	test ! -s "$$d/refused"; \
 	PLAYBACK_FIXTURE="$$d/trace" cargo +1.99.0 test --locked --manifest-path explorer/Cargo.toml every_playback_prefix -- --ignored
-verify: build
+verify: build energy-build
 	cargo fmt --check
 	cargo clippy --locked --all-targets -- -D warnings
 	cargo test --locked
@@ -62,3 +62,11 @@ verify: build
 	cmp scenarios/first.trace out/native.trace
 	go vet ./...
 	go test -count=1 -race ./...
+
+.PHONY: energy energy-build
+energy-build:
+	cargo build --locked --release --bin energy --target wasm32-unknown-unknown
+	mkdir -p out
+	go build -trimpath -o out/energy ./cmd/energy
+energy: energy-build
+	@./out/energy

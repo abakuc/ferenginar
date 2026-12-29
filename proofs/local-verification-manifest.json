@@ -212,5 +212,54 @@
     ],
     "source_sha256": "sha256:9b08126a1d6b0872a28a27f6b7f3b14aef3aff5f12fac7244dbffcee6a1e84e4",
     "initial_sha256": "sha256:4a70ff26d1005aef1370185ee64e7c3458e7db3d664f4981f271a12ef9360d75"
+  },
+  {
+    "name": "ferenginar-energy",
+    "repo": "ferenginar",
+    "source": "specs/energy.allium",
+    "initial": "specs/energy.initial.json",
+    "required_yes": {
+      "Measure": [
+        "ordered",
+        "dedicated"
+      ],
+      "Price": [
+        "eligible",
+        "exact"
+      ]
+    },
+    "required_state": {
+      "Measure": {
+        "stage": "empty"
+      },
+      "Price": {
+        "stage": "measured"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Measure",
+        "remove": "    requires: ordered = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Measure",
+        "remove": "    requires: dedicated = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Price",
+        "remove": "    requires: eligible = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Price",
+        "remove": "    requires: exact = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:06f37b345418849f66234dece3334ce3fafeb2bdf6a9346e874729ad15bc820c",
+    "initial_sha256": "sha256:77bc38cdcca90e32e948e120176677693f07b5e73f3fd64fe088878d2a13eb46"
   }
 ]

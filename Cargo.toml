@@ -16,3 +16,7 @@ path = "engine/src/bin/trace.rs"
 [profile.release]
 overflow-checks = true
 panic = "abort"
+
+[[bin]]
+name = "energy"
+path = "engine/src/bin/energy.rs"

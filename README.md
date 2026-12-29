@@ -4,6 +4,8 @@ Ferenginar is an original, deterministic property market for testing financial
 software. A treasury issues funds to four participants. They purchase four
 sites, pay rent, stay on their own sites or decline unaffordable payments.
 
+Run `make -s energy` for a separate [synthetic EV charging replay](specs/energy.md).
+
 ## Terminal home
 
 Run `make -s tui GRAPHS=1` for the terminal menu with optional diagrams,
