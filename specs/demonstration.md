@@ -5,7 +5,8 @@ Status: the owner
 revision 1 on 31 December 2026 for
 [#38](https://github.com/abakuc/ferenginar/issues/38), and
 [approved](https://github.com/abakuc/ferenginar/pull/48#issuecomment-8264766742)
-the change to part C below on the same day. Not yet run. It changes no rule of
+the change to part C below on the same day. It [passed on aws, cloudflare and
+gcp](https://github.com/abakuc/ferenginar/issues/38#issuecomment-8265973000) that evening, on the first counted run. Self-reviewed. It changes no rule of
 the [property market](market.md), [stress market](stress.md) or
 [money lab](money.md), and no gate. Synthetic data only.
 
@@ -34,6 +35,11 @@ nothing of the installation remains.
 | E | `15ff43ded98e38b9a3dcd2c8e294fd6ddb0381ea3672d6dd26f30c2159508536` |
 
 The first line of plan A names the commit that ran, so it is left out.
+
+**Correction after the run.** The first lines of plans B, C and D name the commit
+too. Their digests above are for the frozen commit, so the files from the run do
+not match them. Every other line is identical, and putting the frozen commit
+back into the first line gives these digests exactly.
 
 A failure is kept and reported. A fix makes a new commit, and every part runs
 again on every profile.
