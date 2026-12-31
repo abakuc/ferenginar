@@ -201,10 +201,13 @@ Add `MODE=stress` to `make simulate`, with `SEED`, `GAMES` and `STEPS`. The
 offline form writes and replays the plan without a ledger. Economic decisions
 stay in Rust, orchestration in Go. Use the public Latinum client only.
 
-A pull request runs one fixed seed on each supported provider. Longer runs and
-other seeds start by hand. The cost of a full comparison after every step is
-not yet measured. Measure it first, then choose `STEPS` for pull requests to
-fit the existing 18 minute job. Reduce steps, not checks.
+A pull request runs seed 42 with 2 games of 32 steps on each supported
+provider. Longer runs and other seeds start by hand from the connected
+workflow. In the
+[first run](https://github.com/abakuc/ferenginar/actions/runs/52986799099) the
+comparison took 26 seconds on aws, 39 on cloudflare and 92 on gcp. The cost of
+each comparison grows with the journal. The job stops at 18 minutes. If a run
+does not fit, reduce steps, not checks.
 
 ## Model
 

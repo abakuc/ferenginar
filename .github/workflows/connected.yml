@@ -1,5 +1,14 @@
 name: Connected synthetic market
-on: [pull_request, workflow_dispatch]
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: Stress market seed
+        default: '42'
+      steps:
+        description: Stress market steps per game, 1 to 200
+        default: '32'
 permissions:
   contents: read
 jobs:
@@ -33,9 +42,13 @@ jobs:
           git rev-parse HEAD >out/revision
           sha256sum out/{market.jsonl,market.jsonl.receipts,revision} >out/connected.sha256
       - name: Compare the stress market after every instruction
+        env:
+          SEED: ${{ inputs.seed || '42' }}
+          STEPS: ${{ inputs.steps || '32' }}
         run: |
           set -euo pipefail
-          make simulate MODE=stress SEED=42 GAMES=2 STEPS=32
+          [[ "$SEED" =~ ^[0-9]{1,20}$ && "$STEPS" =~ ^[0-9]{1,3}$ ]]
+          make simulate MODE=stress GAMES=2
           tail -n 1 out/stress.jsonl.receipts | jq -e '.result == "passed" and (.knownWeaknesses | length) == 6'
           grep -E '^Cleaned latinum-' out/stress.jsonl.install.log
           jq -rs 'map(select(.compared)) | "instructions \(length), answer ms \(map(.answerMs) | add), check ms \(map(.checkMs) | add), slowest check ms \(map(.checkMs) | max)"' out/stress.jsonl.receipts
