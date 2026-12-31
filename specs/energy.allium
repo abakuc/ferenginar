@@ -1,0 +1,57 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { empty | measured | priced }
+entity Session {
+    stage: Stage
+    ordered: Flag
+    dedicated: Flag
+    eligible: Flag
+    exact: Flag
+}
+given { item: Session }
+rule Measure {
+    when: Measure(ordered, dedicated)
+    requires: item.stage = empty
+    requires: ordered = yes
+    requires: dedicated = yes
+    ensures: item.stage = measured
+    ensures: item.ordered = ordered
+    ensures: item.dedicated = dedicated
+    ensures: item.eligible = item.eligible
+    ensures: item.exact = item.exact
+}
+invariant RequireOrdered {
+    item.stage = empty or item.ordered = yes
+}
+invariant RequireDedicated {
+    item.stage = empty or item.dedicated = yes
+}
+rule Price {
+    when: Price(eligible, exact)
+    requires: item.stage = measured
+    requires: eligible = yes
+    requires: exact = yes
+    ensures: item.stage = priced
+    ensures: item.ordered = item.ordered
+    ensures: item.dedicated = item.dedicated
+    ensures: item.eligible = eligible
+    ensures: item.exact = exact
+}
+invariant RequireEligible {
+    item.stage = empty or item.stage = measured or item.eligible = yes
+}
+invariant RequireExact {
+    item.stage = empty or item.stage = measured or item.exact = yes
+}
+surface Energy {
+    facing view: Session
+    exposes:
+        view.stage
+        view.ordered
+        view.dedicated
+        view.eligible
+        view.exact
+    provides:
+        Measure(ordered: Flag, dedicated: Flag)
+        Price(eligible: Flag, exact: Flag)
+}
