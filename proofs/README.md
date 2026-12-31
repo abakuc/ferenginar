@@ -35,3 +35,11 @@ eligibility and exact arithmetic. Four single-guard removals exercise these
 obligations. Invalid intervals and unresolved credits cannot advance to priced.
 The model assumes correct classification. Wasm arithmetic, duplicate detection,
 digest binding and connected readback require separate implementation checks.
+
+## Stress market
+
+The [stress model](../specs/stress.allium) represents one instruction. Send
+requires an instruction derived beforehand and inside its grant. Pass requires
+the answer, balances and journal to have been compared. Five single-guard
+removals exercise these obligations. The [separate record](stress-manifest.json)
+is proposed and is not registered with the protected gate.

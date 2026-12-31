@@ -1,0 +1,57 @@
+[
+  {
+    "name": "ferenginar-stress",
+    "repo": "ferenginar",
+    "source": "specs/stress.allium",
+    "initial": "specs/stress.initial.json",
+    "required_yes": {
+      "Send": [
+        "derived",
+        "scoped"
+      ],
+      "Pass": [
+        "answered",
+        "balanced",
+        "journalled"
+      ]
+    },
+    "required_state": {
+      "Send": {
+        "stage": "planned"
+      },
+      "Pass": {
+        "stage": "sent"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Send",
+        "remove": "    requires: derived = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Send",
+        "remove": "    requires: scoped = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Pass",
+        "remove": "    requires: answered = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Pass",
+        "remove": "    requires: balanced = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Pass",
+        "remove": "    requires: journalled = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:3fedd5c87eab383738cbb99bfcf428b218e9f688006683d708f9851465dc398c",
+    "initial_sha256": "sha256:a3beb668442e372a01b02a516987f2b0732f675c9989948e2d87aba2a33be2c3"
+  }
+]
