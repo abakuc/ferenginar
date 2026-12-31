@@ -203,8 +203,16 @@ func main() {
 	defer cancel()
 	ctx, stop := context.WithTimeout(ctx, 20*time.Minute)
 	defer stop()
+	if len(os.Args) == 4 && os.Args[1] == "stress" {
+		if err := runStress(ctx, os.Args[2], os.Args[3]); err != nil {
+			fmt.Fprintln(os.Stderr, "Stress market did not pass:", err)
+			os.Exit(1)
+		}
+		fmt.Println("Synthetic comparison complete. No independent qualification.")
+		return
+	}
 	if len(os.Args) != 3 {
-		fmt.Fprintln(os.Stderr, "usage: connect TRACE PROFILE")
+		fmt.Fprintln(os.Stderr, "usage: connect [stress] TRACE PROFILE")
 		os.Exit(2)
 	}
 	if err := run(ctx, os.Args[1], os.Args[2]); err != nil {

@@ -1,7 +1,8 @@
 # Stress market, revision 1
 
-Status: proposed. No code implements this yet. The owner approves this
-document before implementation starts. The [property market](market.md) and
+Status: the owner approved these rules on
+[31 December 2026](https://github.com/abakuc/ferenginar/pull/39#issuecomment-8257300673).
+The [property market](market.md) and
 [connected execution](connected.md) keep their rules and are not changed.
 
 ## Purpose
