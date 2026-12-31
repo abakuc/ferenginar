@@ -9,10 +9,51 @@ on:
       steps:
         description: Stress market steps per game, 1 to 200
         default: '32'
+      workload:
+        description: Run only this benchmark, three times on each profile
+        type: choice
+        default: none
+        options: [none, plain, stress]
 permissions:
   contents: read
 jobs:
+  benchmark:
+    if: github.event_name == 'workflow_dispatch' && inputs.workload != 'none'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 85
+    strategy:
+      fail-fast: false
+      matrix:
+        provider: [aws, cloudflare, gcp]
+    env:
+      GOFLAGS: -p=2
+      GOWORK: 'off'
+      PROVIDER: ${{ matrix.provider }}
+      WORKLOAD: ${{ inputs.workload }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - run: rustup toolchain install 1.85.1 --profile minimal --target wasm32-unknown-unknown
+      - name: Time three reconciled runs
+        run: |
+          set -euo pipefail
+          make benchmark
+          jq -e '.result == "reconciled" and (.runs | length) == 3 and all(.runs[]; .result == "reconciled")' "out/benchmark-$WORKLOAD-$PROVIDER.json"
+          test "$(cat out/benchmark-*.install.log | grep -c '^Cleaned latinum-')" -eq 3
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: benchmark-${{ matrix.provider }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: out/benchmark-*.json
+          if-no-files-found: warn
+          retention-days: 90
   market:
+    if: github.event_name != 'workflow_dispatch' || inputs.workload == 'none'
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     strategy:

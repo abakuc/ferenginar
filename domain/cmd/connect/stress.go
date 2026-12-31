@@ -55,6 +55,42 @@ type stressPlan struct {
 
 func stressLedger(game int) uint32 { return uint32(81000 + game) }
 
+// stressTrace replays the plan with the engine and returns its exact bytes.
+func stressTrace(ctx context.Context, path string) ([]byte, error) {
+	replay := exec.CommandContext(ctx, "./out/stress", "-mode", "replay", "-emit", "-file", path)
+	replay.Env = []string{"PATH=" + os.Getenv("PATH")}
+	trace, err := replay.Output()
+	if err != nil {
+		return nil, errors.New("plan comparison failed")
+	}
+	return trace, nil
+}
+
+// connectAll opens one client for each game.
+func connectAll(ctx context.Context, t target, n int) ([]refusing, func(), error) {
+	clients := []refusing{}
+	closers := []func(){}
+	closeAll := func() {
+		for _, c := range closers {
+			c()
+		}
+	}
+	for i := range n {
+		client, err := t.connect(ctx, i)
+		if err == nil {
+			closers = append(closers, client.Close)
+			// Without this capability an overspend would be posted.
+			err = client.Requires(ctx, "never-minus")
+		}
+		if err != nil {
+			closeAll()
+			return nil, nil, err
+		}
+		clients = append(clients, client)
+	}
+	return clients, closeAll, nil
+}
+
 func stressPlans(trace []byte) (stressPlan, error) {
 	d := json.NewDecoder(bytes.NewReader(trace))
 	var h struct {
@@ -139,8 +175,13 @@ type comparison struct {
 	clients []refusing
 	log     *json.Encoder
 	now     func() time.Time
-	// Tests turn this off to show which faults only a per-step check finds.
+	// Tests turn this off to show which faults only a per-step check finds. The
+	// benchmark turns it off so that checks do not hide the answer times.
 	every bool
+	// Cases that must be seen before the run can pass.
+	required []string
+	// Called after each answer that agreed, with the time it took.
+	timed func(ctx context.Context, game int, r stressRow, took time.Duration) error
 
 	accepted [][]l.Instruction
 	refused  [][]l.Instruction
@@ -150,7 +191,7 @@ type comparison struct {
 }
 
 func newComparison(p stressPlan, clients []refusing, log *json.Encoder) *comparison {
-	return &comparison{plan: p, clients: clients, log: log, now: time.Now, every: true, accepted: make([][]l.Instruction, len(clients)), refused: make([][]l.Instruction, len(clients)), last: make([]*stressRow, len(clients)), counts: map[string]int{}}
+	return &comparison{plan: p, clients: clients, log: log, now: time.Now, every: true, required: required, accepted: make([][]l.Instruction, len(clients)), refused: make([][]l.Instruction, len(clients)), last: make([]*stressRow, len(clients)), counts: map[string]int{}}
 }
 
 func answer(err error) (string, bool) {
@@ -332,6 +373,11 @@ func (c *comparison) step(ctx context.Context, game int, r stressRow) error {
 	if checks != nil {
 		return &difference{r.Game, r.Index, checks, detail}
 	}
+	if c.timed != nil {
+		if err := c.timed(ctx, game, r, answered.Sub(started)); err != nil {
+			return err
+		}
+	}
 	return c.log.Encode(map[string]any{"game": r.Game, "row": r.Index, "answer": got, "compared": c.every, "answerMs": answered.Sub(started).Milliseconds(), "checkMs": c.now().Sub(answered).Milliseconds()})
 }
 
@@ -408,7 +454,7 @@ func (c *comparison) run(ctx context.Context) error {
 	if c.now().Sub(c.first) >= window {
 		return inconclusive("limit window", errors.New("the run took an hour or more"))
 	}
-	for _, name := range required {
+	for _, name := range c.required {
 		if c.counts[name] == 0 {
 			return inconclusive("coverage", fmt.Errorf("%s was never seen", name))
 		}
@@ -428,11 +474,9 @@ func outcome(err error) string {
 }
 
 func runStress(ctx context.Context, path, profile string) error {
-	replay := exec.CommandContext(ctx, "./out/stress", "-mode", "replay", "-emit", "-file", path)
-	replay.Env = []string{"PATH=" + os.Getenv("PATH")}
-	trace, err := replay.Output()
+	trace, err := stressTrace(ctx, path)
 	if err != nil {
-		return errors.New("plan comparison failed")
+		return err
 	}
 	p, err := stressPlans(trace)
 	if err != nil {
@@ -459,22 +503,14 @@ func runStress(ctx context.Context, path, profile string) error {
 	var c *comparison
 	started := time.Now()
 	err = selectTarget(ctx, profile, len(p.Games), log, func(t target) error {
-		clients := []refusing{}
-		for i := range p.Games {
-			client, err := t.connect(ctx, i)
-			if err != nil {
-				return err
-			}
-			defer client.Close()
-			// Without this capability an overspend would be posted.
-			if err := client.Requires(ctx, "never-minus"); err != nil {
-				return err
-			}
-			clients = append(clients, client)
+		clients, closeAll, err := connectAll(ctx, t, len(p.Games))
+		if err != nil {
+			return err
 		}
+		defer closeAll()
 		c = newComparison(p, clients, enc)
 		started = time.Now()
-		err := c.run(ctx)
+		err = c.run(ctx)
 		fmt.Printf("Compared in %s\n", time.Since(started).Round(time.Second))
 		return err
 	})
