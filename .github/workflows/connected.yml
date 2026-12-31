@@ -53,7 +53,9 @@ jobs:
         if: always()
         with:
           name: benchmark-${{ matrix.provider }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: out/benchmark-*.json
+          path: |
+            out/benchmark-*.json
+            out/benchmark-*.install.log
           if-no-files-found: warn
           retention-days: 90
   # specs/demonstration.md. Every part runs even if an earlier one failed.
