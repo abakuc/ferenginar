@@ -1,0 +1,51 @@
+[
+  {
+    "name": "ferenginar-money",
+    "repo": "ferenginar",
+    "source": "specs/money.allium",
+    "initial": "specs/money.initial.json",
+    "required_yes": {
+      "Apply": [
+        "permitted",
+        "funded"
+      ],
+      "Agree": [
+        "mirrored",
+        "explained"
+      ]
+    },
+    "required_state": {
+      "Apply": {
+        "stage": "planned"
+      },
+      "Agree": {
+        "stage": "applied"
+      }
+    },
+    "stutter": [],
+    "mutations": [
+      {
+        "rule": "Apply",
+        "remove": "    requires: permitted = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Apply",
+        "remove": "    requires: funded = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Agree",
+        "remove": "    requires: mirrored = yes\n",
+        "bend_rejects": true
+      },
+      {
+        "rule": "Agree",
+        "remove": "    requires: explained = yes\n",
+        "bend_rejects": true
+      }
+    ],
+    "source_sha256": "sha256:8c2223826383ed6d00558b07b01d2ccece6b637119a9aa90c1e6aa31faf76971",
+    "initial_sha256": "sha256:35d039f9d174c4e54babd8e85c94512989816fc181b28469308f03dce13aa0ea"
+  }
+]
