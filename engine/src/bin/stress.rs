@@ -499,6 +499,8 @@ mod tests {
                         let credits: u64 = r.totals.iter().map(|t| t[side + 1]).sum();
                         assert_eq!(debits, credits);
                     }
+                    // No account is ever in minus on its normal side.
+                    assert!(r.totals[0][1] + r.totals[0][3] <= r.totals[0][0]);
                     for t in &r.totals[1..] {
                         assert!(t[0] + t[2] <= t[1]);
                     }

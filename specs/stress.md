@@ -126,7 +126,10 @@ or refused, compare all of these with the model.
    and pending.
 3. Posted debits equal posted credits across the ledger, and pending debits
    equal pending credits.
-4. No participant has spent or held more than it had.
+4. No account is in minus. A participant's debits, posted and held, never
+   exceed its posted credits. The treasury's credits, posted and held, never
+   exceed its posted debits, so it cannot take back more than it issued. The
+   owner extended this check to the treasury on 31 December 2026.
 5. The journal has the expected length and its newest entry has exactly the
    expected terms and request ID.
 

@@ -347,6 +347,27 @@ func TestOverspendingModelIsStopped(t *testing.T) {
 	}
 }
 
+// Funds paid back beyond what was issued put the treasury in minus too.
+func TestTreasuryIsNeverInMinus(t *testing.T) {
+	for kind, totals := range map[string][2][4]string{
+		"transfer": {{"4000000000", "4000000001", "0", "0"}, {"4000000001", "1000000000", "0", "0"}},
+		"reserve":  {{"4000000000", "0", "0", "4000000001"}, {"0", "1000000000", "4000000001", "0"}},
+	} {
+		p := fixture(t)
+		rows := slices.Clone(p.Games[0][:11])
+		last := &rows[10]
+		last.Kind, last.To, last.Amount = kind, 0, "4000000001"
+		last.Totals = slices.Clone(last.Totals)
+		last.Totals[0], last.Totals[1] = totals[0], totals[1]
+		last.Totals[2] = [4]string{"0", "1000000000", "0", "0"}
+		p.Games = [][]stressRow{rows, p.Games[1]}
+		var d *difference
+		if err := compareWorld(p, "", true); !errors.As(err, &d) || !slices.Equal(d.Checks, []int{4}) || !strings.Contains(d.Detail, "account-0 is in minus") {
+			t.Fatal(kind, err)
+		}
+	}
+}
+
 type unreliable struct {
 	ledger
 	calls, fail int
