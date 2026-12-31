@@ -223,10 +223,21 @@ func main() {
 		fmt.Println("Every run reconciled. Times are from local emulators only.")
 		return
 	}
+	if len(os.Args) == 2 && os.Args[1] == "compete-plan" {
+		_, _ = os.Stdout.Write(competePlan())
+		return
+	}
+	if len(os.Args) == 4 && os.Args[1] == "compete" {
+		if err := runCompete(ctx, os.Args[2], os.Args[3]); err != nil {
+			fmt.Fprintln(os.Stderr, "Competing instructions did not pass:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) == 4 {
 		s, ok := scenarios[os.Args[1]]
 		if !ok {
-			fmt.Fprintln(os.Stderr, "expected stress or money")
+			fmt.Fprintln(os.Stderr, "expected stress, money, money-complete or compete")
 			os.Exit(2)
 		}
 		if err := runScenario(ctx, s, os.Args[2], os.Args[3]); err != nil {

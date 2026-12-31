@@ -124,3 +124,31 @@ func moneyBooks(p stressPlan, log *json.Encoder) func(stressRow, []l.Balance) ([
 			"borrowing": sum("a-borrowing", "b-borrowing").String(), "equity": sum("a-equity", "b-equity").String()})
 	}
 }
+
+func completePlans(trace []byte) (stressPlan, error) {
+	p, err := moneyPlans(trace)
+	if err == nil && (p.System != "reserve" || p.Steps != 300) {
+		err = errors.New("only a complete reserve plan is checked at intervals")
+	}
+	return p, err
+}
+
+// completeSample checks every row up to stage 20, then the end of every 25th
+// stage and the last event. The complete comparison at the end always runs.
+func completeSample(p stressPlan) func(stressRow) bool {
+	rows := p.Games[0]
+	last := 0
+	ends := map[int]bool{}
+	for i, r := range rows {
+		if r.Done && r.Expect == "accepted" {
+			last = i
+			// Stages of the reverse half are counted on their own.
+			if i+1 == len(rows) || rows[i+1].Step != r.Step || rows[i+1].Part != r.Part {
+				ends[i] = r.Step%25 == 0
+			}
+		}
+	}
+	return func(r stressRow) bool {
+		return r.Part == "opening" || r.Step <= 20 || ends[r.Index] || r.Index == last || r.Expect != "accepted"
+	}
+}

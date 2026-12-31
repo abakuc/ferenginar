@@ -1,7 +1,10 @@
 # Connected economy demonstration, revision 1
 
-Status: proposed for [#38](https://github.com/abakuc/ferenginar/issues/38).
-Nothing here is built or run until the owner approves it. It changes no rule of
+Status: the owner
+[approved](https://github.com/abakuc/ferenginar/pull/47#issuecomment-8264399178)
+revision 1 on 31 December 2026 for
+[#38](https://github.com/abakuc/ferenginar/issues/38). The change to part C below
+was made after that and is not approved yet. Not yet run. It changes no rule of
 the [property market](market.md), [stress market](stress.md) or
 [money lab](money.md), and no gate. Synthetic data only.
 
@@ -33,6 +36,14 @@ again on every profile.
 | C. Money lab, fractional reserve | Seed 2047, `LENGTH=300`, which runs to completion | Linked entries and the published totals, with every account back at zero |
 | D. Money lab, modern banking | Seed 2047, 12 periods | Declined loans, a default and a failed bank |
 | E. Competing instructions | Fixed, below | Two instructions that cannot both succeed |
+
+**Change to part C.** Checking all 697 rows on gcp would take about three hours,
+because each check reads the whole journal, and the spending limit is only
+predictable for one hour. So part C checks after every instruction up to stage
+20, then at the end of every 25th stage, after every attempted overspend and
+every step of the reverse half. The complete statement and every balance are
+compared at the end, as in the other parts. A fault between two checks is found
+at the next one, but the exact instruction that caused it is not named.
 
 Parts A to D exist. Their plans are derived again from the seed and must match
 byte for byte before and after the run.

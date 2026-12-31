@@ -294,3 +294,53 @@ func TestMoneyPlanScope(t *testing.T) {
 		}
 	}
 }
+
+// The run to completion checks at intervals. Money made in between must still
+// be explained, and a fault must be caught at the next check.
+func TestMoneyCheckedAtIntervals(t *testing.T) {
+	p := moneyFixture(t, "reserve")
+	run := func(fault string) error {
+		c := newComparison(p, []refusing{newVault(fault, false)}, json.NewEncoder(io.Discard))
+		c.required = moneyRequired(p)
+		c.books = moneyBooks(p, c.log)
+		c.sample = func(r stressRow) bool {
+			return r.Done && r.Step%5 == 0
+		}
+		return c.run(context.Background())
+	}
+	if err := run(""); err != nil {
+		t.Fatal(err)
+	}
+	var d *difference
+	if err := run("rounds the requirement down"); !errors.As(err, &d) || !slices.Contains(d.Checks, 2) {
+		t.Fatal(err)
+	}
+}
+
+func TestCompleteRunChecksTheEnds(t *testing.T) {
+	p := stressPlan{System: "reserve", Steps: 300, Games: [][]stressRow{{}}}
+	add := func(part string, step int, done bool, expect string) {
+		p.Games[0] = append(p.Games[0], stressRow{Index: len(p.Games[0]), Part: part, Step: step, Done: done, Expect: expect})
+	}
+	add("opening", 0, true, "accepted")
+	for step := 1; step <= 60; step++ {
+		add("stage", step, true, "accepted")
+		add("stage", step, false, "accepted")
+		add("stage", step, true, "accepted")
+	}
+	add("probe", 0, true, "refused")
+	add("reverse", 0, true, "accepted")
+	sample := completeSample(p)
+	var late []int
+	for _, r := range p.Games[0] {
+		if checked := sample(r); r.Step > 20 && checked {
+			late = append(late, r.Index)
+		} else if r.Step <= 20 && !checked {
+			t.Fatal("unchecked", r)
+		}
+	}
+	// The last row of stages 25 and 50, never one inside a stage.
+	if !slices.Equal(late, []int{75, 150}) {
+		t.Fatal(late)
+	}
+}
