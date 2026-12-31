@@ -71,6 +71,24 @@ synthetic-2 order. The operator handles renewal. No external target is
 started or stopped. Use fresh scopes per run. Game N uses ledger 80000+N.
 The current bound is 1024 instructions per game, including registrations
 and both steps of each purchase. See [connected execution](specs/connected.md).
+
+### Stress market
+
+The stress market sends seeded mixtures of valid and invalid instructions and
+compares Latinum's answer, balances and journal after every one. It stops at
+the first difference. There is no score.
+
+```sh
+make simulate MODE=stress PROVIDER=aws SEED=42 GAMES=2 STEPS=32
+make simulate MODE=stress-model SEED=7 STEPS=200 FILE=out/plan.jsonl
+make replay MODE=stress FILE=out/plan.jsonl
+```
+
+The second and third commands plan and replay offline. A connected run ends as
+passed, failed or inconclusive, and lists what it cannot show. For example,
+Latinum's public client does not refuse a participant who overspends. Read
+[the rules](specs/stress.md) before relying on a result.
+
 ## Try the offline model
 
 From a clean Git checkout on Linux, install Git, Make, Go 1.27.4 and rustup.

@@ -1,7 +1,8 @@
 # Stress market, revision 1
 
-Status: proposed. No code implements this yet. The owner approves this
-document before implementation starts. The [property market](market.md) and
+Status: the owner approved these rules on
+[31 December 2026](https://github.com/abakuc/ferenginar/pull/39#issuecomment-8257300673).
+The [property market](market.md) and
 [connected execution](connected.md) keep their rules and are not changed.
 
 ## Purpose
@@ -200,10 +201,13 @@ Add `MODE=stress` to `make simulate`, with `SEED`, `GAMES` and `STEPS`. The
 offline form writes and replays the plan without a ledger. Economic decisions
 stay in Rust, orchestration in Go. Use the public Latinum client only.
 
-A pull request runs one fixed seed on each supported provider. Longer runs and
-other seeds start by hand. The cost of a full comparison after every step is
-not yet measured. Measure it first, then choose `STEPS` for pull requests to
-fit the existing 18 minute job. Reduce steps, not checks.
+A pull request runs seed 42 with 2 games of 32 steps on each supported
+provider. Longer runs and other seeds start by hand from the connected
+workflow. In the
+[first run](https://github.com/abakuc/ferenginar/actions/runs/52986799099) the
+comparison took 26 seconds on aws, 39 on cloudflare and 92 on gcp. The cost of
+each comparison grows with the journal. The job stops at 18 minutes. If a run
+does not fit, reduce steps, not checks.
 
 ## Model
 

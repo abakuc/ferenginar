@@ -20,3 +20,7 @@ panic = "abort"
 [[bin]]
 name = "energy"
 path = "engine/src/bin/energy.rs"
+
+[[bin]]
+name = "stress"
+path = "engine/src/bin/stress.rs"

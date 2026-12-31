@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed, 2026-12-31. Owner review pending.
+Accepted, 2026-12-31. The owner [approved the specification](https://github.com/abakuc/ferenginar/pull/39#issuecomment-8257300673).
 
 ## Context
 
