@@ -3,8 +3,9 @@
 Status: the owner
 [approved](https://github.com/abakuc/ferenginar/pull/47#issuecomment-8264399178)
 revision 1 on 31 December 2026 for
-[#38](https://github.com/abakuc/ferenginar/issues/38). The change to part C below
-was made after that and is not approved yet. Not yet run. It changes no rule of
+[#38](https://github.com/abakuc/ferenginar/issues/38), and
+[approved](https://github.com/abakuc/ferenginar/pull/48#issuecomment-8264766742)
+the change to part C below on the same day. Not yet run. It changes no rule of
 the [property market](market.md), [stress market](stress.md) or
 [money lab](money.md), and no gate. Synthetic data only.
 
@@ -20,9 +21,19 @@ nothing of the installation remains.
 | Item | Value |
 | --- | --- |
 | Latinum | `cbc7ba4515e43a5285de490363cfb96bcc572288`, tree `1d6d51738d2a6e853cc2e48714112886c5146520`, the subject of its [recovery demonstration](https://github.com/abakuc/latinum/blob/main/contracts/recovery-demonstration.md) |
-| Ferenginar | The commit on main that holds the new part below. Its commit, tree and plan digests are added to this page before the counted run |
+| Ferenginar | `7a1f68fa86dcbf92d7a744fffd04fc7f54b3e4e9`, tree `5a16384ceaa299b1bbbb13b8b746d4894949010b`. The commit that runs may differ from it only in this page and in the time limit for pull request checks |
 | Profiles | aws, cloudflare and gcp, all local emulators |
 | Tenants | One grant and one ledger for each game, as the installation issues them |
+
+| Plan | SHA-256 |
+| --- | --- |
+| A, rows after the first line | `79421f0bd1bd7f0ea5afd6a1bcd2233ff68a82709750b66bdde57fb4f19d7f9f` |
+| B | `f3532b694118d5acd118cfb503fa99c9716cb86c46eb7bfed6674d5b7bafa6e6` |
+| C | `7f22a9f155eff8628cab173186943fe963d523ca076ba5aedae9a5c18d3744c7` |
+| D | `751f48c35e3969046ea63ad96e06ec475a23ecaf766677ba1aa3b5350007eeaf` |
+| E | `15ff43ded98e38b9a3dcd2c8e294fd6ddb0381ea3672d6dd26f30c2159508536` |
+
+The first line of plan A names the commit that ran, so it is left out.
 
 A failure is kept and reported. A fix makes a new commit, and every part runs
 again on every profile.
