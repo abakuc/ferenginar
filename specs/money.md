@@ -31,7 +31,7 @@ should do or what will happen.
 | Fixed supply | Nowhere, or slow mining | The supply rule | Later revision |
 | Currency-issuing government | Public spending, removed by tax | Policy | Later revision |
 | Currency union member | Tax, borrowing or exports. It cannot issue | Lenders and trade | Later revision |
-| Mutual credit | Members' agreed negative balances | Agreed limits | Later revision |
+| Mutual credit | Loans between members | Agreed credit lines | Later revision |
 
 Each later system needs its own reviewed rules. The table does not approve
 them.
@@ -97,7 +97,7 @@ give the same totals, because each has no excess after lending.
 | Final | 100000, with loans of 90000 |
 
 A separate calculation with these rounding rules matches every row to the
-dollar. It stops after 224 stages and 449 instructions, with 13 units less in
+dollar. It stops after 224 stages and 673 instructions, with 13 units less in
 deposits than 100000 dollars. Its debits total 379999999948 units, which is
 below the installation's hourly limit.
 
@@ -168,27 +168,33 @@ also require all of these from Latinum's own balances.
    bank and in the central bank.
 8. **Money is explained.** The change in total deposits equals the loans and
    purchases in that event, less repayments, interest and share purchases.
-9. **Nothing impossible.** No reserve, loan, deposit or borrowing balance is
-   on its wrong side.
+9. **No account in minus.** This covers every account of every book, after
+   every instruction and not only at the end of an event. A credit-normal
+   account never has more debits, posted and held, than credits posted. A
+   debit-normal account never has more credits, posted and held, than debits
+   posted. There are no exceptions, including the central bank.
 
 For system one, totals after stages 0, 1, 2, 3, 10 and 20 must also equal the
 booklet to the dollar.
 
 Plant at least these faults in the test ledger, each caught by the check
 named: post only one book of an event (6), lose a write-off (2), create a
-deposit without a loan (8), pay between banks without moving reserves (6) and
-round the reserve requirement down (2).
+deposit without a loan (8), pay between banks without moving reserves (6),
+round the reserve requirement down (2), settle a payment before borrowing the
+missing reserves (9), repay more than is owed (9) and write off more than the
+equity (9).
 
 The hourly limit of the installation is 1000000000000 units. The
 implementation must check before sending that a run stays below it and within
 1024 instructions. Reduce the length, never the checks.
 
-## Account limits
+## Refusal by Latinum
 
-Latinum's public client does not yet refuse an overspend. Until its
-[account limits](https://github.com/abakuc/latinum/pull/121) are
-approved and built, check 9 is made by this lab alone. Afterwards register
-deposits, reserves and loans with that limit and expect Latinum to refuse too.
+Latinum's public client does not yet refuse an account in minus. The
+[proposed rule](https://github.com/abakuc/latinum/pull/121) adds that for every
+account. Until it is approved and built, check 9 is made by this lab alone.
+Afterwards attempt each planted overspend against Latinum too, and require it
+to refuse.
 
 ## Running it
 
