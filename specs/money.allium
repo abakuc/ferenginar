@@ -1,0 +1,57 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { planned | applied | agreed }
+entity Event {
+    stage: Stage
+    permitted: Flag
+    funded: Flag
+    mirrored: Flag
+    explained: Flag
+}
+given { item: Event }
+rule Apply {
+    when: Apply(permitted, funded)
+    requires: item.stage = planned
+    requires: permitted = yes
+    requires: funded = yes
+    ensures: item.stage = applied
+    ensures: item.permitted = permitted
+    ensures: item.funded = funded
+    ensures: item.mirrored = item.mirrored
+    ensures: item.explained = item.explained
+}
+rule Agree {
+    when: Agree(mirrored, explained)
+    requires: item.stage = applied
+    requires: mirrored = yes
+    requires: explained = yes
+    ensures: item.stage = agreed
+    ensures: item.permitted = item.permitted
+    ensures: item.funded = item.funded
+    ensures: item.mirrored = mirrored
+    ensures: item.explained = explained
+}
+invariant RequirePermitted {
+    item.stage = planned or item.permitted = yes
+}
+invariant RequireFunded {
+    item.stage = planned or item.funded = yes
+}
+invariant RequireMirrored {
+    item.stage != agreed or item.mirrored = yes
+}
+invariant RequireExplained {
+    item.stage != agreed or item.explained = yes
+}
+surface MoneyEvents {
+    facing view: Event
+    exposes:
+        view.stage
+        view.permitted
+        view.funded
+        view.mirrored
+        view.explained
+    provides:
+        Apply(permitted: Flag, funded: Flag)
+        Agree(mirrored: Flag, explained: Flag)
+}

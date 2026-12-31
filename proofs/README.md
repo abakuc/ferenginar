@@ -43,3 +43,11 @@ requires an instruction derived beforehand and inside its grant. Pass requires
 the answer, balances and journal to have been compared. Five single-guard
 removals exercise these obligations. The [separate record](stress-manifest.json)
 is proposed and is not registered with the protected gate.
+
+## Money lab
+
+The [money model](../specs/money.allium) represents one event. Apply requires
+a permitted and funded event. Agree requires matching books and an explained
+change in money. Four single-guard removals exercise these obligations. The
+[separate record](money-manifest.json) is proposed and is not registered with
+the protected gate.
