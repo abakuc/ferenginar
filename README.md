@@ -85,8 +85,8 @@ make replay MODE=stress FILE=out/plan.jsonl
 ```
 
 The second and third commands plan and replay offline. A connected run ends as
-passed, failed or inconclusive, and lists what it cannot show. For example,
-Latinum's public client does not refuse a participant who overspends. Read
+passed, failed or inconclusive, and lists what it cannot show. Every run also
+tries to overspend and fails unless Latinum refuses. Read
 [the rules](specs/stress.md) before relying on a result.
 
 ## Try the offline model

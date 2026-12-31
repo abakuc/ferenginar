@@ -19,7 +19,7 @@ import (
 )
 
 // The distribution digest is reviewed separately from the server response.
-const revision = "d3cee740dc0a2142cf7b5330c3f4644203a38efb"
+const revision = "b2463fffc0eec2071716269b9c546d8e9037f4dc"
 const checksum = "c71fe22e8a72096a72770494d4bfa0ebddbff21d34675335f16ed0fd0b592109"
 
 type target struct {

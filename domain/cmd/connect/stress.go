@@ -27,11 +27,10 @@ const stressLimit = "1000000000000"
 const window = time.Hour
 
 // One of each must be seen before a run can pass.
-var required = []string{"ledger", "account", "transfer", "hold", "capture", "reduced", "cancel", "repeat", "changed-amount", "second-resolution", "reduced-equal", "reduced-above", "missing-hold", "same-account", "too-wide", "widest", "over-limit", "other-token"}
+var required = []string{"ledger", "account", "transfer", "hold", "capture", "reduced", "cancel", "repeat", "changed-amount", "second-resolution", "reduced-equal", "reduced-above", "missing-hold", "same-account", "too-wide", "widest", "over-limit", "other-token", "overspend", "overspend-hold", "refused-repeat", "refused-change"}
 
 var weaknesses = []string{
-	"W1 Latinum's public client does not refuse a participant who overspends",
-	"W2 totals near 2^128 are not reached, and an engine refusal there needs an operator",
+	"W2 totals near 2^128 are not reached",
 	"W3 accepted amounts stay at or below 1000000000000 units",
 	"W4 no injected crash, lost reply, restart or concurrency",
 	"W5 public seeds, with one author for the model and the checker",
@@ -43,7 +42,7 @@ type stressRow struct {
 	Part                                string
 	Step                                int
 	Kind, Case, Expect, Request, Amount string
-	From, To, Journal                   int
+	From, To, Journal, Refused          int
 	Pending                             string
 	Totals                              [][4]string
 }
@@ -66,7 +65,7 @@ func stressPlans(trace []byte) (stressPlan, error) {
 			Games, Steps int
 		}
 	}
-	if d.Decode(&h) != nil || h.Schema != "ferenginar.stress.v1" || h.Mode != "stress" || h.Scale != 7 || h.Config.Limit != stressLimit || h.Config.Games < 2 || h.Config.Games > 8 || h.Config.Steps < 1 || h.Config.Steps > 200 {
+	if d.Decode(&h) != nil || h.Schema != "ferenginar.stress.v2" || h.Mode != "stress" || h.Scale != 7 || h.Config.Limit != stressLimit || h.Config.Games < 2 || h.Config.Games > 8 || h.Config.Steps < 1 || h.Config.Steps > 200 {
 		return stressPlan{}, errors.New("bad stress scope")
 	}
 	p := stressPlan{Seed: h.Config.Seed, Steps: h.Config.Steps, Games: make([][]stressRow, h.Config.Games)}
@@ -130,22 +129,28 @@ func inconclusive(what string, err error) error {
 	return fmt.Errorf("%w: %s: %w", errInconclusive, what, err)
 }
 
+// refusing also lists what the ledger refused. The property market needs no list.
+type refusing interface {
+	ledger
+	Refusals(context.Context, uint32, int, int) (l.RefusalPage, error)
+}
 type comparison struct {
 	plan    stressPlan
-	clients []ledger
+	clients []refusing
 	log     *json.Encoder
 	now     func() time.Time
 	// Tests turn this off to show which faults only a per-step check finds.
 	every bool
 
 	accepted [][]l.Instruction
+	refused  [][]l.Instruction
 	last     []*stressRow
 	counts   map[string]int
 	first    time.Time
 }
 
-func newComparison(p stressPlan, clients []ledger, log *json.Encoder) *comparison {
-	return &comparison{plan: p, clients: clients, log: log, now: time.Now, every: true, accepted: make([][]l.Instruction, len(clients)), last: make([]*stressRow, len(clients)), counts: map[string]int{}}
+func newComparison(p stressPlan, clients []refusing, log *json.Encoder) *comparison {
+	return &comparison{plan: p, clients: clients, log: log, now: time.Now, every: true, accepted: make([][]l.Instruction, len(clients)), refused: make([][]l.Instruction, len(clients)), last: make([]*stressRow, len(clients)), counts: map[string]int{}}
 }
 
 func answer(err error) (string, bool) {
@@ -156,6 +161,8 @@ func answer(err error) (string, bool) {
 		return "unknown", false
 	case errors.Is(err, l.ErrConflict):
 		return "conflict", true
+	case errors.Is(err, l.ErrRefused):
+		return "refused", true
 	case errors.Is(err, l.ErrDenied):
 		return "denied", true
 	case errors.Is(err, l.ErrInvalid):
@@ -238,7 +245,31 @@ func (c *comparison) observe(ctx context.Context, game int) ([]int, string, erro
 			fail(5, "newest entry differs")
 		}
 	}
+	// Refusals have no effect, so the journal above leaves them out.
+	refusals, err := c.clients[game].Refusals(ctx, id, 0, 0)
+	if err != nil {
+		return nil, "", inconclusive("refusals", err)
+	}
+	if n := len(c.refused[game]); refusals.End != want.Refused || n != want.Refused {
+		fail(5, "%d refusals are listed, expected %d", refusals.End, want.Refused)
+	} else if n > 0 {
+		tail, err := c.clients[game].Refusals(ctx, id, n-1, n)
+		if err != nil {
+			return nil, "", inconclusive("refusals", err)
+		}
+		if !listed(tail.Entries, c.refused[game][n-1:]) {
+			fail(5, "newest refusal differs")
+		}
+	}
 	return failed, detail, nil
+}
+
+// listed requires the exact terms and the reason of each refusal. Only an
+// overspending participant is ever refused.
+func listed(got []l.Refusal, want []l.Instruction) bool {
+	return slices.EqualFunc(got, want, func(r l.Refusal, v l.Instruction) bool {
+		return r.Instruction == v && slices.Equal(r.Codes, []string{"exceeds_credits"})
+	})
 }
 
 func (c *comparison) step(ctx context.Context, game int, r stressRow) error {
@@ -269,6 +300,9 @@ func (c *comparison) step(ctx context.Context, game int, r stressRow) error {
 	answered := c.now()
 	if r.Expect == "accepted" && r.Case != "repeat" {
 		c.accepted[game] = append(c.accepted[game], v)
+	}
+	if r.Expect == "refused" && r.Case != "refused-repeat" {
+		c.refused[game] = append(c.refused[game], v)
 	}
 	c.last[game] = &r
 	var checks []int
@@ -326,6 +360,25 @@ func (c *comparison) finish(ctx context.Context, game int) error {
 	if !slices.Equal(actual, c.accepted[game]) && !slices.Contains(checks, 5) {
 		checks = append(checks, 5)
 		detail += "[5] complete statement differs"
+	}
+	var refused []l.Refusal
+	for offset, end := 0, 0; ; {
+		page, err := c.clients[game].Refusals(ctx, stressLedger(game+1), offset, end)
+		if err != nil {
+			return inconclusive("refusals", err)
+		}
+		refused = append(refused, page.Entries...)
+		if page.Next == page.End {
+			break
+		}
+		if page.Next <= offset || page.End > 1024 {
+			return inconclusive("refusals", errors.New("invalid cursor"))
+		}
+		offset, end = page.Next, page.End
+	}
+	if !listed(refused, c.refused[game]) && !slices.Contains(checks, 5) {
+		checks = append(checks, 5)
+		detail += "[5] complete refusals differ"
 	}
 	if checks != nil {
 		return &difference{last.Game, last.Index, checks, detail}
@@ -406,13 +459,17 @@ func runStress(ctx context.Context, path, profile string) error {
 	var c *comparison
 	started := time.Now()
 	err = selectTarget(ctx, profile, len(p.Games), log, func(t target) error {
-		clients := []ledger{}
+		clients := []refusing{}
 		for i := range p.Games {
 			client, err := t.connect(ctx, i)
 			if err != nil {
 				return err
 			}
 			defer client.Close()
+			// Without this capability an overspend would be posted.
+			if err := client.Requires(ctx, "never-minus"); err != nil {
+				return err
+			}
 			clients = append(clients, client)
 		}
 		c = newComparison(p, clients, enc)

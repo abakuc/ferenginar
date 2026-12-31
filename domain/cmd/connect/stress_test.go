@@ -24,6 +24,7 @@ type world struct {
 }
 type book struct {
 	rows     []l.Instruction
+	refused  []l.Refusal
 	totals   [5][4]*big.Int
 	accounts int
 	spent    *big.Int
@@ -38,9 +39,9 @@ type desk struct {
 	tenant string
 }
 
-func newWorld(fault string, tenants ...string) (*world, []ledger) {
+func newWorld(fault string, tenants ...string) (*world, []refusing) {
 	w := &world{fault: fault, books: map[string]*book{}, now: time.Unix(0, 0)}
-	desks := []ledger{}
+	desks := []refusing{}
 	for _, t := range tenants {
 		b := &book{spent: new(big.Int), burned: map[string]bool{}}
 		for i := range b.totals {
@@ -67,6 +68,22 @@ func (b *book) move(side int, from, to string, n *big.Int) {
 	d, c := b.totals[number(from)][side], b.totals[number(to)][side+1]
 	d.Add(d, n)
 	c.Add(c, n)
+}
+func (b *book) funds(name string) *big.Int {
+	t := b.totals[number(name)]
+	n := new(big.Int).Sub(t[1], t[0])
+	return n.Sub(n, t[2])
+}
+func (d desk) Refusals(_ context.Context, _ uint32, offset, end int) (l.RefusalPage, error) {
+	rows := d.w.books[d.tenant].refused
+	if offset > end || end > len(rows) {
+		return l.RefusalPage{}, l.ErrInvalid
+	}
+	if end == 0 {
+		end = len(rows)
+	}
+	next := min(offset+64, end)
+	return l.RefusalPage{Entries: slices.Clone(rows[offset:next]), Next: next, End: end}, nil
 }
 func (d desk) Submit(_ context.Context, v l.Instruction) error {
 	w, b := d.w, d.w.books[d.tenant]
@@ -102,6 +119,21 @@ func (d desk) Submit(_ context.Context, v l.Instruction) error {
 			b.burned[v.Request] = true
 		}
 		return err
+	}
+	for _, r := range b.refused {
+		if r.Request != v.Request || w.fault == "frees refused payments" && r.Instruction != v {
+			continue
+		}
+		if r.Instruction != v {
+			return refuse(l.ErrConflict)
+		}
+		if w.fault == "reconsiders a refusal" && b.funds(v.Debit).Cmp(whole(v.Amount)) >= 0 {
+			break
+		}
+		if w.fault == "lists a refusal twice" {
+			b.refused = append(b.refused, r)
+		}
+		return l.ErrRefused
 	}
 	if b.burned[v.Request] {
 		return l.ErrConflict
@@ -148,6 +180,29 @@ func (d desk) Submit(_ context.Context, v l.Instruction) error {
 		}
 		if new(big.Int).Add(b.spent, n).Cmp(limit) > 0 {
 			return refuse(l.ErrDenied)
+		}
+		if v.Debit != account(0) && b.funds(v.Debit).Cmp(n) < 0 && w.fault != "allows overspending" && !(w.fault == "allows overspent holds" && v.Kind == "reserve") {
+			reason := "exceeds_credits"
+			switch w.fault {
+			case "posts a refused payment":
+				b.move(0, v.Debit, v.Credit, n)
+			case "journals a refused payment":
+				record()
+			case "hides a refusal":
+				return l.ErrRefused
+			case "calls a refusal a conflict":
+				return l.ErrConflict
+			case "gives the wrong reason":
+				reason = "exceeds_debits"
+			case "counts refusals in the limit":
+				b.spent.Add(b.spent, n)
+			case "rewrites a refusal":
+				if len(b.refused) > 1 {
+					b.refused[0].Amount = "7"
+				}
+			}
+			b.refused = append(b.refused, l.Refusal{Instruction: v, Codes: []string{reason}})
+			return l.ErrRefused
 		}
 		b.spent.Add(b.spent, n)
 		record()
@@ -294,6 +349,19 @@ func TestStressCatchesPlantedFaults(t *testing.T) {
 		{"journals repeats", "repeat", []int{5}},
 		{"refuses but keeps a foreign entry", "other-token", []int{5}},
 		{"rewrites history", "over-limit", []int{5}},
+		// Revision 2, no account in minus.
+		{"allows overspending", "overspend", []int{1, 2, 4, 5}},
+		{"allows overspent holds", "overspend-hold", []int{1, 2, 4, 5}},
+		{"posts a refused payment", "overspend", []int{2, 4}},
+		{"journals a refused payment", "overspend", []int{5}},
+		{"hides a refusal", "overspend", []int{5}},
+		{"calls a refusal a conflict", "overspend", []int{1, 5}},
+		{"gives the wrong reason", "overspend", []int{5}},
+		{"reconsiders a refusal", "refused-repeat", []int{1, 2, 5}},
+		{"lists a refusal twice", "refused-repeat", []int{5}},
+		{"frees refused payments", "refused-change", []int{1, 2, 5}},
+		{"counts refusals in the limit", "transfer", []int{1, 2, 5}},
+		{"rewrites a refusal", "over-limit", []int{5}},
 	} {
 		t.Run(c.fault, func(t *testing.T) {
 			err := compareWorld(p, c.fault, true)
@@ -341,7 +409,7 @@ func TestOverspendingModelIsStopped(t *testing.T) {
 		last.Totals[1], last.Totals[2] = totals[0], totals[1]
 		p.Games = [][]stressRow{rows, p.Games[1]}
 		var d *difference
-		if err := compareWorld(p, "", true); !errors.As(err, &d) || !slices.Equal(d.Checks, []int{4}) {
+		if err := compareWorld(p, "allows overspending", true); !errors.As(err, &d) || !slices.Equal(d.Checks, []int{4}) {
 			t.Fatal(kind, err)
 		}
 	}
@@ -362,14 +430,14 @@ func TestTreasuryIsNeverInMinus(t *testing.T) {
 		last.Totals[2] = [4]string{"0", "1000000000", "0", "0"}
 		p.Games = [][]stressRow{rows, p.Games[1]}
 		var d *difference
-		if err := compareWorld(p, "", true); !errors.As(err, &d) || !slices.Equal(d.Checks, []int{4}) || !strings.Contains(d.Detail, "account-0 is in minus") {
+		if err := compareWorld(p, "allows overspending", true); !errors.As(err, &d) || !slices.Equal(d.Checks, []int{4}) || !strings.Contains(d.Detail, "account-0 is in minus") {
 			t.Fatal(kind, err)
 		}
 	}
 }
 
 type unreliable struct {
-	ledger
+	refusing
 	calls, fail int
 	on          string
 	err         error
@@ -387,19 +455,26 @@ func (u *unreliable) Submit(ctx context.Context, v l.Instruction) error {
 	if err := u.hit("submit"); err != nil {
 		return err
 	}
-	return u.ledger.Submit(ctx, v)
+	return u.refusing.Submit(ctx, v)
 }
 func (u *unreliable) Reconcile(ctx context.Context, id uint32) (l.Snapshot, error) {
 	if err := u.hit("reconcile"); err != nil {
 		return l.Snapshot{}, err
 	}
-	return u.ledger.Reconcile(ctx, id)
+	return u.refusing.Reconcile(ctx, id)
 }
 func (u *unreliable) Statement(ctx context.Context, id uint32, offset, end int) (l.Page, error) {
 	if err := u.hit("statement"); err != nil {
 		return l.Page{}, err
 	}
-	return u.ledger.Statement(ctx, id, offset, end)
+	return u.refusing.Statement(ctx, id, offset, end)
+}
+
+func (u *unreliable) Refusals(ctx context.Context, id uint32, offset, end int) (l.RefusalPage, error) {
+	if err := u.hit("refusals"); err != nil {
+		return l.RefusalPage{}, err
+	}
+	return u.refusing.Refusals(ctx, id, offset, end)
 }
 
 func TestStressStopsWithoutEvidence(t *testing.T) {
@@ -411,11 +486,12 @@ func TestStressStopsWithoutEvidence(t *testing.T) {
 		{"submit", "inconclusive", l.ErrUnknown},
 		{"reconcile", "inconclusive", l.ErrUnknown},
 		{"statement", "inconclusive", l.ErrUnknown},
+		{"refusals", "inconclusive", l.ErrUnknown},
 		{"reconcile", "failed", l.ErrMismatch},
 	} {
 		w, desks := newWorld("", "synthetic-1", "synthetic-2")
-		u := &unreliable{ledger: desks[0], on: c.on, fail: 12, err: c.err}
-		r := newComparison(p, []ledger{u, desks[1]}, json.NewEncoder(io.Discard))
+		u := &unreliable{refusing: desks[0], on: c.on, fail: 12, err: c.err}
+		r := newComparison(p, []refusing{u, desks[1]}, json.NewEncoder(io.Discard))
 		r.now = func() time.Time { return w.now }
 		err := r.run(t.Context())
 		if outcome(err) != c.want {
@@ -453,7 +529,7 @@ func TestStressPlanScope(t *testing.T) {
 		{`"steps":32`, `"steps":0`},
 		{`"game":1,"index":1,`, `"game":1,"index":2,`},
 		{`"game":2,"index":0,`, `"game":3,"index":0,`},
-		{`ferenginar.stress.v1`, `ferenginar.market.v1`},
+		{`ferenginar.stress.v2`, `ferenginar.market.v1`},
 	} {
 		if !strings.Contains(string(raw), change[0]) {
 			t.Fatal("fixture lacks", change[0])
