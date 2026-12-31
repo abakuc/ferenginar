@@ -4,6 +4,9 @@
 //! drawn in a step uses the drawn accounts and one unit, and repeated or
 //! changed instructions refer to the latest confirmed transfer or hold.
 #![cfg_attr(target_arch = "wasm32", no_main)]
+#[path = "../draw.rs"]
+mod draw;
+use draw::draw;
 use std::cell::RefCell;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -111,15 +114,6 @@ struct Game {
     limit: u64,
     part: u64,
     step: u64,
-}
-
-fn draw(seed: u64, game: u32, n: u64) -> u64 {
-    let mut x = seed
-        .wrapping_add(u64::from(game).wrapping_mul(0x9e3779b97f4a7c15))
-        .wrapping_add(n);
-    x = (x ^ (x >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
-    x = (x ^ (x >> 27)).wrapping_mul(0x94d049bb133111eb);
-    x ^ (x >> 31)
 }
 
 impl Game {

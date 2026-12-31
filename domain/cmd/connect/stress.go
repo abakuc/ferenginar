@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	l "github.com/abakuc/latinum/sdk/go/latinum"
@@ -45,19 +46,45 @@ type stressRow struct {
 	From, To, Journal, Refused          int
 	Pending                             string
 	Totals                              [][4]string
+	// The money lab also links a second transfer and closes each event.
+	Bank                 string   `json:",omitempty"`
+	Event                int      `json:",omitempty"`
+	Codes                []string `json:",omitempty"`
+	SecondFrom, SecondTo int      `json:",omitempty"`
+	SecondAmount         string   `json:",omitempty"`
+	Done, Limited        bool     `json:",omitempty"`
 }
+type named struct{ Name, Normal string }
 type stressPlan struct {
 	Seed  string
 	Steps int
+	// Set by the money lab only.
+	System string `json:",omitempty"`
 	// Rows of each game, in order. Skipped steps are kept for the report.
 	Games [][]stressRow
 }
 
-func stressLedger(game int) uint32 { return uint32(81000 + game) }
+// ledger gives each scenario its own ledger numbers.
+func (p stressPlan) ledger(game int) uint32 {
+	if p.System != "" {
+		return uint32(82000 + game)
+	}
+	return uint32(81000 + game)
+}
 
-// stressTrace replays the plan with the engine and returns its exact bytes.
-func stressTrace(ctx context.Context, path string) ([]byte, error) {
-	replay := exec.CommandContext(ctx, "./out/stress", "-mode", "replay", "-emit", "-file", path)
+// accounts lists every account in registration order.
+func (p stressPlan) accounts() []named {
+	if p.System != "" {
+		return moneyAccounts
+	}
+	return marketAccounts
+}
+
+var marketAccounts = []named{{account(0), "debit"}, {account(1), "credit"}, {account(2), "credit"}, {account(3), "credit"}, {account(4), "credit"}}
+
+// planTrace replays the plan with the engine and returns its exact bytes.
+func planTrace(ctx context.Context, planner, path string) ([]byte, error) {
+	replay := exec.CommandContext(ctx, "./out/"+planner, "-mode", "replay", "-emit", "-file", path)
 	replay.Env = []string{"PATH=" + os.Getenv("PATH")}
 	trace, err := replay.Output()
 	if err != nil {
@@ -105,15 +132,22 @@ func stressPlans(trace []byte) (stressPlan, error) {
 		return stressPlan{}, errors.New("bad stress scope")
 	}
 	p := stressPlan{Seed: h.Config.Seed, Steps: h.Config.Steps, Games: make([][]stressRow, h.Config.Games)}
+	return p.read(d)
+}
+
+// read adds every row of a replayed plan.
+func (p stressPlan) read(d *json.Decoder) (stressPlan, error) {
+	known := len(p.accounts())
+	outside := func(n int) bool { return n < 0 || n >= known }
 	for {
 		var r stressRow
 		if err := d.Decode(&r); err == io.EOF {
 			break
 		} else if err != nil {
-			return stressPlan{}, errors.New("invalid stress row")
+			return stressPlan{}, errors.New("invalid plan row")
 		}
-		if r.Game < 1 || r.Game > len(p.Games) || r.Index != len(p.Games[r.Game-1]) || r.Index >= 1024 || r.From < 0 || r.From > 4 || r.To < 0 || r.To > 4 || len(r.Totals) > 5 {
-			return stressPlan{}, errors.New("invalid stress scope")
+		if r.Game < 1 || r.Game > len(p.Games) || r.Index != len(p.Games[r.Game-1]) || r.Index >= 2048 || r.Journal+r.Refused > 1024 || outside(r.From) || outside(r.To) || outside(r.SecondFrom) || outside(r.SecondTo) || len(r.Totals) > known {
+			return stressPlan{}, errors.New("invalid plan scope")
 		}
 		p.Games[r.Game-1] = append(p.Games[r.Game-1], r)
 	}
@@ -126,20 +160,24 @@ func stressPlans(trace []byte) (stressPlan, error) {
 }
 
 func (p stressPlan) instruction(r stressRow) (l.Instruction, error) {
-	hash := sha256.Sum256([]byte("ferenginar/stress/1/" + p.Seed + "/" + strconv.Itoa(r.Game)))
+	scope := "ferenginar/stress/1/"
+	if p.System != "" {
+		scope = "ferenginar/money/1/" + p.System + "/"
+	}
+	hash := sha256.Sum256([]byte(scope + p.Seed + "/" + strconv.Itoa(r.Game)))
+	names := p.accounts()
 	id := func(n string) string { return fmt.Sprintf("%x-%s", hash[:16], n) }
-	v := l.Instruction{Kind: r.Kind, Request: id(r.Request), Ledger: stressLedger(r.Game), Amount: r.Amount}
+	v := l.Instruction{Kind: r.Kind, Request: id(r.Request), Ledger: p.ledger(r.Game), Amount: r.Amount}
 	switch r.Kind {
 	case "ledger":
 		v.Asset = "LAT"
 	case "account":
-		v.Account = account(r.To)
-		v.Normal = "credit"
-		if r.To == 0 {
-			v.Normal = "debit"
-		}
+		v.Account, v.Normal = names[r.To].Name, names[r.To].Normal
 	case "transfer", "reserve":
-		v.Debit, v.Credit = account(r.From), account(r.To)
+		v.Debit, v.Credit = names[r.From].Name, names[r.To].Name
+	case "linked":
+		v.Debit, v.Credit = names[r.From].Name, names[r.To].Name
+		v.SecondDebit, v.SecondCredit, v.SecondAmount = names[r.SecondFrom].Name, names[r.SecondTo].Name, r.SecondAmount
 	case "post", "partial", "void":
 		v.Pending = id(r.Pending)
 	default:
@@ -182,16 +220,19 @@ type comparison struct {
 	required []string
 	// Called after each answer that agreed, with the time it took.
 	timed func(ctx context.Context, game int, r stressRow, took time.Duration) error
+	// Called after checks 2 to 5 with Latinum's own balances.
+	books func(r stressRow, accounts []l.Balance) ([]int, string, error)
+	seen  []l.Balance
 
 	accepted [][]l.Instruction
-	refused  [][]l.Instruction
+	refused  [][]l.Refusal
 	last     []*stressRow
 	counts   map[string]int
 	first    time.Time
 }
 
 func newComparison(p stressPlan, clients []refusing, log *json.Encoder) *comparison {
-	return &comparison{plan: p, clients: clients, log: log, now: time.Now, every: true, required: required, accepted: make([][]l.Instruction, len(clients)), refused: make([][]l.Instruction, len(clients)), last: make([]*stressRow, len(clients)), counts: map[string]int{}}
+	return &comparison{plan: p, clients: clients, log: log, now: time.Now, every: true, required: required, accepted: make([][]l.Instruction, len(clients)), refused: make([][]l.Refusal, len(clients)), last: make([]*stressRow, len(clients)), counts: map[string]int{}}
 }
 
 func answer(err error) (string, bool) {
@@ -227,7 +268,12 @@ func (c *comparison) observe(ctx context.Context, game int) ([]int, string, erro
 			detail += fmt.Sprintf("[%d] "+format+" ", append([]any{check}, args...)...)
 		}
 	}
-	id := stressLedger(game + 1)
+	id, names := c.plan.ledger(game+1), c.plan.accounts()
+	// The money lab numbers the rule for every account of every book.
+	minus := 4
+	if c.plan.System != "" {
+		minus = 9
+	}
 	s, err := c.clients[game].Reconcile(ctx, id)
 	if errors.Is(err, l.ErrMismatch) {
 		fail(2, "Latinum reports a mismatch")
@@ -249,26 +295,22 @@ func (c *comparison) observe(ctx context.Context, game int) ([]int, string, erro
 				v[k] = n
 				sums[k].Add(&sums[k], n)
 			}
-			normal := "credit"
-			if i == 0 {
-				normal = "debit"
-			}
-			if i >= len(want.Totals) || a.Account != account(i) || a.Normal != normal || got != want.Totals[i] {
+			if i >= len(want.Totals) || a.Account != names[i].Name || a.Normal != names[i].Normal || got != want.Totals[i] {
 				fail(2, "%s has %v", a.Account, got)
 			}
-			// The treasury is debit-normal and participants are credit-normal.
-			// Each must cover what the other side posted and holds.
+			// Each account must cover what its other side posted and holds.
 			own, spent, held := v[1], v[0], v[2]
-			if i == 0 {
+			if a.Normal == "debit" {
 				own, spent, held = v[0], v[1], v[3]
 			}
 			if new(big.Int).Add(spent, held).Cmp(own) > 0 {
-				fail(4, "%s is in minus", a.Account)
+				fail(minus, "%s is in minus", a.Account)
 			}
 		}
 		if sums[0].Cmp(&sums[1]) != 0 || sums[2].Cmp(&sums[3]) != 0 {
 			fail(3, "debits and credits differ")
 		}
+		c.seen = s.Accounts
 	}
 	// The first page fixes the length. A second read then takes the tail.
 	page, err := c.clients[game].Statement(ctx, id, 0, 0)
@@ -305,11 +347,10 @@ func (c *comparison) observe(ctx context.Context, game int) ([]int, string, erro
 	return failed, detail, nil
 }
 
-// listed requires the exact terms and the reason of each refusal. Only an
-// overspending participant is ever refused.
-func listed(got []l.Refusal, want []l.Instruction) bool {
-	return slices.EqualFunc(got, want, func(r l.Refusal, v l.Instruction) bool {
-		return r.Instruction == v && slices.Equal(r.Codes, []string{"exceeds_credits"})
+// listed requires the exact terms and the reason of each refusal.
+func listed(got, want []l.Refusal) bool {
+	return slices.EqualFunc(got, want, func(a, b l.Refusal) bool {
+		return a.Instruction == b.Instruction && slices.Equal(a.Codes, b.Codes)
 	})
 }
 
@@ -343,7 +384,12 @@ func (c *comparison) step(ctx context.Context, game int, r stressRow) error {
 		c.accepted[game] = append(c.accepted[game], v)
 	}
 	if r.Expect == "refused" && r.Case != "refused-repeat" {
-		c.refused[game] = append(c.refused[game], v)
+		codes := r.Codes
+		if codes == nil {
+			// In the stress market only a participant ever overspends.
+			codes = []string{"exceeds_credits"}
+		}
+		c.refused[game] = append(c.refused[game], l.Refusal{Instruction: v, Codes: codes})
 	}
 	c.last[game] = &r
 	var checks []int
@@ -360,6 +406,18 @@ func (c *comparison) step(ctx context.Context, game int, r stressRow) error {
 		for _, g := range ledgers {
 			more, text, err := c.observe(ctx, g)
 			if err != nil && checks == nil {
+				return err
+			}
+			for _, n := range more {
+				if !slices.Contains(checks, n) {
+					checks = append(checks, n)
+				}
+			}
+			detail += text
+		}
+		if c.books != nil {
+			more, text, err := c.books(r, c.seen)
+			if err != nil {
 				return err
 			}
 			for _, n := range more {
@@ -390,7 +448,7 @@ func (c *comparison) finish(ctx context.Context, game int) error {
 	}
 	var actual []l.Instruction
 	for offset, end := 0, 0; ; {
-		page, err := c.clients[game].Statement(ctx, stressLedger(game+1), offset, end)
+		page, err := c.clients[game].Statement(ctx, c.plan.ledger(game+1), offset, end)
 		if err != nil {
 			return inconclusive("statement", err)
 		}
@@ -409,7 +467,7 @@ func (c *comparison) finish(ctx context.Context, game int) error {
 	}
 	var refused []l.Refusal
 	for offset, end := 0, 0; ; {
-		page, err := c.clients[game].Refusals(ctx, stressLedger(game+1), offset, end)
+		page, err := c.clients[game].Refusals(ctx, c.plan.ledger(game+1), offset, end)
 		if err != nil {
 			return inconclusive("refusals", err)
 		}
@@ -473,12 +531,31 @@ func outcome(err error) string {
 	return "inconclusive"
 }
 
-func runStress(ctx context.Context, path, profile string) error {
-	trace, err := stressTrace(ctx, path)
+// A scenario is a compared plan with its own planner, coverage and limits.
+type scenario struct {
+	title, planner string
+	plans          func([]byte) (stressPlan, error)
+	required       func(stressPlan) []string
+	weaknesses     []string
+	books          func(stressPlan, *json.Encoder) func(stressRow, []l.Balance) ([]int, string, error)
+}
+
+var scenarios = map[string]scenario{
+	"stress": {"Stress market", "stress", stressPlans, func(stressPlan) []string { return required }, weaknesses, nil},
+	"money":  {"Money lab", "money", moneyPlans, moneyRequired, append(slices.Clone(weaknesses), moneyWeaknesses...), moneyBooks},
+}
+
+func (s scenario) load(ctx context.Context, path string) ([]byte, stressPlan, error) {
+	trace, err := planTrace(ctx, s.planner, path)
 	if err != nil {
-		return err
+		return nil, stressPlan{}, err
 	}
-	p, err := stressPlans(trace)
+	p, err := s.plans(trace)
+	return trace, p, err
+}
+
+func runScenario(ctx context.Context, s scenario, path, profile string) error {
+	trace, p, err := s.load(ctx, path)
 	if err != nil {
 		return err
 	}
@@ -509,13 +586,21 @@ func runStress(ctx context.Context, path, profile string) error {
 		}
 		defer closeAll()
 		c = newComparison(p, clients, enc)
+		c.required = s.required(p)
+		if s.books != nil {
+			c.books = s.books(p, enc)
+		}
 		started = time.Now()
 		err = c.run(ctx)
 		fmt.Printf("Compared in %s\n", time.Since(started).Round(time.Second))
 		return err
 	})
 	// The target closes before this point, so a failed cleanup is in err.
-	result := map[string]any{"result": outcome(err), "seed": p.Seed, "games": len(p.Games), "steps": p.Steps, "limit": stressLimit, "knownWeaknesses": weaknesses}
+	result := map[string]any{"result": outcome(err), "seed": p.Seed, "games": len(p.Games), "steps": p.Steps, "limit": stressLimit, "knownWeaknesses": s.weaknesses}
+	if p.System != "" {
+		result["system"] = p.System
+		result["bankFailed"] = c != nil && c.counts["bank-failed"] > 0
+	}
 	if c != nil {
 		result["counts"] = c.counts
 	}
@@ -525,7 +610,7 @@ func runStress(ctx context.Context, path, profile string) error {
 	if e := errors.Join(enc.Encode(result), out.Sync()); e != nil {
 		return e
 	}
-	fmt.Printf("Stress market %s · seed %s · %d games · %d steps\n", outcome(err), p.Seed, len(p.Games), p.Steps)
+	fmt.Printf("%s %s · %sseed %s · %d games · %d steps\n", s.title, outcome(err), strings.TrimPrefix(p.System+" · ", " · "), p.Seed, len(p.Games), p.Steps)
 	if c != nil {
 		names := []string{}
 		for name := range c.counts {
@@ -536,7 +621,7 @@ func runStress(ctx context.Context, path, profile string) error {
 			fmt.Printf("  %-18s %d\n", name, c.counts[name])
 		}
 	}
-	for _, w := range weaknesses {
+	for _, w := range s.weaknesses {
 		fmt.Println("  Known weakness:", w)
 	}
 	return err

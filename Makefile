@@ -5,6 +5,12 @@ ifneq ($(filter stress%,$(MODE)),)
 GAMES ?= 2
 FILE ?= out/stress.jsonl
 endif
+ifneq ($(filter money%,$(MODE)),)
+FILE ?= out/money.jsonl
+endif
+SYSTEM ?= reserve
+LENGTH ?= $(if $(filter modern,$(SYSTEM)),12,20)
+export SYSTEM LENGTH
 GAMES ?= 1
 TURNS ?= 32
 STEPS ?= 32
@@ -19,7 +25,7 @@ build:
 	cargo build --locked --release --lib --target wasm32-unknown-unknown
 	mkdir -p out
 	go build -trimpath -ldflags "-X main.revision=$$(git rev-parse HEAD)" -o out/market ./cmd/market
-simulate: build $(if $(filter stress%,$(MODE)),stress-build)
+simulate: build $(if $(filter stress%,$(MODE)),stress-build) $(if $(filter money%,$(MODE)),money-build)
 	@case "$$MODE" in \
 	  model) test -z "$$LATINUM_URL" && ./out/market -mode model -seed "$$SEED" -games "$$GAMES" -turns "$$TURNS" -file "$$FILE" $(HUMAN_FLAG) ;; \
 	  connected) set -e; \
@@ -31,10 +37,15 @@ simulate: build $(if $(filter stress%,$(MODE)),stress-build)
 	    (cd domain && GOWORK=off go build -mod=readonly -trimpath -o ../out/connect ./cmd/connect); \
 	    env -u LATINUM_URL ./out/stress -mode model -seed "$$SEED" -games "$$GAMES" -steps "$$STEPS" -file "$$FILE"; \
 	    exec ./out/connect stress "$$FILE" "$$PROVIDER" ;; \
-	  *) echo 'Expected MODE=model, connected, stress or stress-model' >&2; exit 2 ;; \
+	  money-model) test -z "$$LATINUM_URL" && ./out/money -mode model -system "$$SYSTEM" -seed "$$SEED" -length "$$LENGTH" -file "$$FILE" ;; \
+	  money) set -e; \
+	    (cd domain && GOWORK=off go build -mod=readonly -trimpath -o ../out/connect ./cmd/connect); \
+	    env -u LATINUM_URL ./out/money -mode model -system "$$SYSTEM" -seed "$$SEED" -length "$$LENGTH" -file "$$FILE"; \
+	    exec ./out/connect money "$$FILE" "$$PROVIDER" ;; \
+	  *) echo 'Expected MODE=model, connected, stress, stress-model, money or money-model' >&2; exit 2 ;; \
 	esac
-replay: build $(if $(filter stress%,$(MODE)),stress-build)
-	$(if $(filter stress%,$(MODE)),./out/stress -mode replay -file "$$FILE",./out/market -mode replay -file "$$FILE" $(HUMAN_FLAG))
+replay: build $(if $(filter stress%,$(MODE)),stress-build) $(if $(filter money%,$(MODE)),money-build)
+	$(if $(filter money%,$(MODE)),./out/money -mode replay -file "$$FILE",$(if $(filter stress%,$(MODE)),./out/stress -mode replay -file "$$FILE",./out/market -mode replay -file "$$FILE" $(HUMAN_FLAG)))
 report: build
 	@./out/market -mode report -file "$$FILE"
 intro: version
@@ -64,7 +75,7 @@ verify-tui: build
 	if ./out/market --mode report --compared-jsonl --file "$$d/invalid" >"$$d/refused" 2>/dev/null; then exit 1; fi; \
 	test ! -s "$$d/refused"; \
 	PLAYBACK_FIXTURE="$$d/trace" cargo +1.99.0 test --locked --manifest-path explorer/Cargo.toml every_playback_prefix -- --ignored
-verify: build energy-build stress-build
+verify: build energy-build stress-build money-build
 	cargo fmt --check
 	cargo clippy --locked --all-targets -- -D warnings
 	cargo test --locked
@@ -86,11 +97,18 @@ energy: energy-build
 WORKLOAD ?= plain
 export WORKLOAD
 benchmark: STEPS = 200
-benchmark: stress-build
+benchmark: stress-build money-build
 	@set -e; plan="out/benchmark-$$WORKLOAD-$$PROVIDER.plan.jsonl"; \
+	if [ "$$WORKLOAD" = money ]; then ./out/money -mode model -system reserve -length 300 -file "$$plan"; fi; \
 	if [ "$$WORKLOAD" = stress ]; then ./out/stress -mode model -seed "$$SEED" -games 2 -steps "$$STEPS" -file "$$plan"; fi; \
 	(cd domain && GOWORK=off go build -mod=readonly -trimpath -o ../out/connect ./cmd/connect); \
 	exec ./out/connect benchmark "$$WORKLOAD" "$$plan" "$$PROVIDER" "$$(git rev-parse HEAD)"
+
+.PHONY: money-build
+money-build:
+	cargo build --locked --release --bin money --target wasm32-unknown-unknown
+	mkdir -p out
+	go build -trimpath -ldflags "-X main.revision=$$(git rev-parse HEAD)" -o out/money ./cmd/money
 
 .PHONY: stress-build
 stress-build:

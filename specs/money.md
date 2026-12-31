@@ -1,7 +1,9 @@
 # Money lab, revision 1
 
-Status: proposed. No code implements this yet. The [property market](market.md)
-and the [stress market](stress.md) keep their rules.
+Status: the owner approved these rules on
+[31 December 2026](https://github.com/abakuc/ferenginar/pull/41#issuecomment-8258382705).
+Both systems of this revision are built. The [property market](market.md) and
+the [stress market](stress.md) keep their rules.
 
 ## Purpose
 
@@ -102,7 +104,11 @@ deposits than 100000 dollars. Its debits total 379999999948 units, which is
 below the installation's hourly limit.
 
 Then run the reverse case. The central bank sells 10000 dollars of securities,
-and banks call in loans until the required ratio holds again.
+and banks call in loans until the required ratio holds again. No bank can settle
+a sale larger than its reserves, so customers of bank a buy up to its reserves
+and customers of bank b buy the rest. That takes back every reserve, so both
+banks must call every loan and all money disappears. Every account must end at
+zero.
 
 ## System two: modern banking
 
@@ -174,8 +180,12 @@ also require all of these from Latinum's own balances.
    debit-normal account never has more credits, posted and held, than debits
    posted. There are no exceptions, including the central bank.
 
-For system one, totals after stages 0, 1, 2, 3, 10 and 20 must also equal the
-booklet to the dollar.
+10. **Published totals.** For system one, deposits after stages 0, 1, 2, 3, 10
+    and 20 equal the booklet to the dollar.
+
+The central bank's balance sheet in check 7 repeats what the others imply. If
+every entry balances and both banks balance, it must too. It is kept because it
+is cheap to read.
 
 Plant at least these faults in the test ledger, each caught by the check
 named: post only one book of an event (6), lose a write-off (2), create a
@@ -188,20 +198,32 @@ The hourly limit of the installation is 1000000000000 units. The
 implementation must check before sending that a run stays below it and within
 1024 instructions. Reduce the length, never the checks.
 
+Some of these are mistakes a wrong plan and a wrong ledger could share. Test
+them that way too: change both alike, so that checks 1 to 5 agree, and confirm
+that only the named check objects.
+
 ## Refusal by Latinum
 
-Latinum's public client does not yet refuse an account in minus. The
-[proposed rule](https://github.com/abakuc/latinum/pull/121) adds that for every
-account. Until it is approved and built, check 9 is made by this lab alone.
-Afterwards attempt each planted overspend against Latinum too, and require it
-to refuse.
+Latinum [refuses](https://github.com/abakuc/latinum/pull/123) any entry that
+would put an account in minus. Every run attempts four, each one unit too much,
+and requires the exact reason. System one makes them after its last stage and
+system two after its opening.
+
+1. A payment above the bank's reserves.
+2. A repayment above the loans.
+3. A write-off above the equity.
+4. A sale of securities the central bank does not hold.
+
+A refused pair must leave both halves unposted. A write-off that fails a bank is
+also sent, and must be refused.
 
 ## Running it
 
 Add `MODE=money` and `MODE=money-model` to `make simulate`, with
 `SYSTEM=reserve` or `SYSTEM=modern`. Economic decisions stay in Rust,
-orchestration in Go. A pull request runs system one to stage 20 and system two
-for 12 periods, once each. Longer runs start by hand.
+orchestration in Go. `LENGTH` sets the most stages or the number of periods. A
+pull request runs system one to stage 20 and system two for 12 periods with seed
+3, which includes a default, once each. Longer runs start by hand.
 
 The report gives deposits, loans, reserves, borrowing, equity, declines and
 defaults for every event. It has no score and ranks no system.
@@ -216,6 +238,7 @@ The weaknesses of the stress market apply. In addition:
 | M2 | There are no prices, output, wages, government or trade | No claim about inflation or growth |
 | M3 | An event across books can take two instructions | Books may disagree between them |
 | M4 | Only system one has published answers | System two is checked for consistency, not realism |
+| M5 | With these numbers system two never declined a loan or failed a bank in 40000 seeds of 60 periods. Capital never fell below 11.96 percent of loans. Banks borrowed reserves in 243 of them, and never within 12 periods | The capital limit, failure and borrowing are tested in the model with less capital, not through Latinum. Making them occur needs a reviewed change of the numbers |
 
 ## Model
 

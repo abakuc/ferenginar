@@ -89,6 +89,28 @@ passed, failed or inconclusive, and lists what it cannot show. Every run also
 tries to overspend and fails unless Latinum refuses. Read
 [the rules](specs/stress.md) before relying on a result.
 
+### Money lab
+
+The money lab runs two small economies through Latinum. In both, banks create
+money by lending. One is limited by reserves and must reproduce the totals in
+[Modern Money Mechanics](https://en.wikisource.org/wiki/Modern_Money_Mechanics).
+The other is limited by bank capital. After every event the books of both banks
+and the central bank must agree, and every change in money must be explained.
+
+```sh
+make simulate MODE=money SYSTEM=reserve PROVIDER=aws
+make simulate MODE=money SYSTEM=modern SEED=3 LENGTH=12
+make simulate MODE=money-model SYSTEM=reserve LENGTH=300 FILE=out/full.jsonl
+```
+
+It is not a forecast and ranks no system. See [the rules](specs/money.md).
+
+### Benchmark
+
+`make benchmark WORKLOAD=plain PROVIDER=aws` times answers and reconciliation in
+three fresh installations. A run that does not reconcile completely gives no
+times. See [the rules](specs/benchmark.md).
+
 ## Try the offline model
 
 From a clean Git checkout on Linux, install Git, Make, Go 1.27.4 and rustup.

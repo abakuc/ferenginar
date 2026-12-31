@@ -165,7 +165,7 @@ func measure(ctx context.Context, p stressPlan, clients []refusing, required []s
 			return &difference{r.Game, r.Index, checks, detail}
 		}
 		l := lengthTime{Game: r.Game, Entries: r.Journal}
-		id := stressLedger(r.Game)
+		id := p.ledger(r.Game)
 		for range benchReads {
 			started := now()
 			if _, err := clients[game].Reconcile(ctx, id); err != nil {
@@ -251,16 +251,14 @@ func runBench(ctx context.Context, workload, path, profile, source string) error
 		if plan, err = json.Marshal(p); err != nil {
 			return err
 		}
-	case "stress":
-		if plan, err = stressTrace(ctx, path); err != nil {
+	case "stress", "money":
+		s := scenarios[workload]
+		if plan, p, err = s.load(ctx, path); err != nil {
 			return err
 		}
-		if p, err = stressPlans(plan); err != nil {
-			return err
-		}
-		cases = required
+		cases = s.required(p)
 	default:
-		return errors.New("expected WORKLOAD=plain or stress")
+		return errors.New("expected WORKLOAD=plain, stress or money")
 	}
 	base := filepath.Clean("out/benchmark-" + workload + "-" + profile)
 	open := func(name string) (*os.File, error) {
