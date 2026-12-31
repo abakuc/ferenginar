@@ -99,7 +99,7 @@ and the central bank must agree, and every change in money must be explained.
 
 ```sh
 make simulate MODE=money SYSTEM=reserve PROVIDER=aws
-make simulate MODE=money SYSTEM=modern SEED=3 LENGTH=12
+make simulate MODE=money SYSTEM=modern SEED=2047 LENGTH=12
 make simulate MODE=money-model SYSTEM=reserve LENGTH=300 FILE=out/full.jsonl
 ```
 

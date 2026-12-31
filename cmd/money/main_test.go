@@ -27,7 +27,7 @@ func rows(plan []byte) []byte {
 
 func TestPlansReplayExactly(t *testing.T) {
 	wasm, rules := inputs(t)
-	for name, c := range map[string]config{"reserve": {"reserve", 42, 20, limit}, "modern": {"modern", 3, 12, limit}} {
+	for name, c := range map[string]config{"reserve": {"reserve", 42, 20, limit}, "modern": {"modern", 2047, 12, limit}} {
 		data, err := plan(t.Context(), c, wasm, rules)
 		if err != nil {
 			t.Fatal(err)

@@ -13,7 +13,7 @@ const DOLLAR: u64 = 1_000_000;
 /// One tenant's journal, refusals included.
 const SLOTS: u64 = 1024;
 /// Bank shares bought in the opening of system two.
-const SHARES: u64 = 1000 * DOLLAR;
+const SHARES: u64 = 200 * DOLLAR;
 const ACCOUNTS: usize = 15;
 // The central bank's book, then five accounts for each bank.
 const SECURITIES: usize = 0;
@@ -649,9 +649,10 @@ mod tests {
     }
     #[test]
     fn modern_banks_stay_consistent_until_one_fails() {
-        // The approved shares keep capital above the floor. Less capital also
-        // reaches declined loans and failed banks.
-        for shares in [SHARES, 200 * DOLLAR, 20 * DOLLAR] {
+        // The approved shares reach declined loans and failed banks. Ample capital
+        // reaches neither, and shows banks borrowing reserves.
+        let ample = 1000 * DOLLAR;
+        for shares in [SHARES, ample, 20 * DOLLAR] {
             let mut seen = HashSet::new();
             let mut limited = false;
             for seed in 0..600 {
@@ -672,11 +673,9 @@ mod tests {
                 assert!(seen.contains(&case), "{case:?}");
             }
             assert!(limited);
-            assert_eq!(seen.contains(&Case::Declined), shares != SHARES);
-            if shares != 200 * DOLLAR {
-                assert_eq!(seen.contains(&Case::BankFailed), shares != SHARES);
-            }
-            assert!(shares != SHARES || seen.contains(&Case::Borrow));
+            assert_eq!(seen.contains(&Case::Declined), shares != ample);
+            assert_eq!(seen.contains(&Case::BankFailed), shares != ample);
+            assert!(shares != ample || seen.contains(&Case::Borrow));
         }
     }
     #[test]

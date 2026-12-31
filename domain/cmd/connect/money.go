@@ -25,7 +25,7 @@ var moneyWeaknesses = []string{
 	"M2 no prices, output, wages, government or trade",
 	"M3 an event across books can take two instructions, and books may disagree between them",
 	"M4 only system one has published answers",
-	"M5 with these numbers system two never declined a loan or failed a bank in 40000 seeds",
+	"M5 bank failure and borrowed reserves are rare, and no bank borrows within 12 periods",
 }
 
 // Whole dollars of deposits after a stage, from Modern Money Mechanics.

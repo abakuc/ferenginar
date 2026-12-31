@@ -98,10 +98,12 @@ jobs:
         run: |
           set -euo pipefail
           for system in reserve modern; do
-            make simulate MODE=money SYSTEM=$system SEED=3 FILE=out/money-$system.jsonl
+            make simulate MODE=money SYSTEM=$system SEED=2047 FILE=out/money-$system.jsonl
             tail -n 1 out/money-$system.jsonl.receipts | jq -e '.result == "passed" and (.knownWeaknesses | length) == 10'
             grep -E '^Cleaned latinum-' out/money-$system.jsonl.install.log
           done
+          # Seed 2047 declines loans and ends with a failed bank.
+          tail -n 1 out/money-modern.jsonl.receipts | jq -e '.bankFailed and .counts.declined > 0 and .counts.default > 0'
           sha256sum out/money-{reserve,modern}.jsonl{,.receipts} >>out/connected.sha256
       - name: Check owned cancellation with host ports occupied
         working-directory: domain

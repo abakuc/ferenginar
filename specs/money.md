@@ -121,7 +121,8 @@ multiplying up central bank money. No published figures give known answers
 here. The numbers below are chosen for the test and describe no real bank.
 
 Opening: the central bank buys 10000 dollars of securities from customers of
-each bank, and customers of each bank buy 1000 dollars of its shares.
+each bank, and customers of each bank buy 200 dollars of its shares. The owner lowered this from
+1000 on 31 December 2026, because no bank then ever came near its capital limit.
 
 Run 1 to 60 periods. In each period take bank a, then bank b, in this order.
 
@@ -223,7 +224,8 @@ Add `MODE=money` and `MODE=money-model` to `make simulate`, with
 `SYSTEM=reserve` or `SYSTEM=modern`. Economic decisions stay in Rust,
 orchestration in Go. `LENGTH` sets the most stages or the number of periods. A
 pull request runs system one to stage 20 and system two for 12 periods with seed
-3, which includes a default, once each. Longer runs start by hand.
+2047, once each. That seed declines loans, has a default and ends when a bank
+fails. Longer runs start by hand.
 
 The report gives deposits, loans, reserves, borrowing, equity, declines and
 defaults for every event. It has no score and ranks no system.
@@ -238,7 +240,7 @@ The weaknesses of the stress market apply. In addition:
 | M2 | There are no prices, output, wages, government or trade | No claim about inflation or growth |
 | M3 | An event across books can take two instructions | Books may disagree between them |
 | M4 | Only system one has published answers | System two is checked for consistency, not realism |
-| M5 | With these numbers system two never declined a loan or failed a bank in 40000 seeds of 60 periods. Capital never fell below 11.96 percent of loans. Banks borrowed reserves in 243 of them, and never within 12 periods | The capital limit, failure and borrowing are tested in the model with less capital, not through Latinum. Making them occur needs a reviewed change of the numbers |
+| M5 | Some events are rare. In 40000 seeds of 60 periods, a bank failed in 541 and borrowed reserves in 769. No bank borrowed within 12 periods | Borrowing is tested in the model. A run through Latinum shows it only with a longer, chosen seed |
 
 ## Model
 
