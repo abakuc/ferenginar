@@ -25,6 +25,8 @@ const checksum = "2252ff4ce9fa59499e988898bc2f1dfc2a71e9531d728585ee8752de979b0d
 type target struct {
 	url, origin, dir, tokens, profile string
 	pool                              *x509.CertPool
+	// Images the local installation pins by digest.
+	images []string
 }
 
 func (t target) connect(ctx context.Context, index int) (*l.Client, error) {
@@ -69,6 +71,10 @@ func runLocal(ctx context.Context, profile string, n int, log *os.File, use func
 		return errors.New("unverified Latinum distribution")
 	}
 	if err = run("tar", "xzf", archive, "-C", dist, "--strip-components=1", "--no-same-owner"); err != nil {
+		return err
+	}
+	compose, err := os.ReadFile(filepath.Join(dist, "local", "compose.yaml"))
+	if err != nil {
 		return err
 	}
 	cmd := exec.Command("bash", "local/run.sh", profile, "--consumer", handle, fmt.Sprint(n))
@@ -121,7 +127,7 @@ func runLocal(ctx context.Context, profile string, n int, log *os.File, use func
 				if e != nil || !pool.AppendCertsFromPEM(cert) {
 					return errors.New("missing installation certificate")
 				}
-				return use(target{"https://localhost", "https://localhost", dir, filepath.Join(dir, "tokens.json"), profile, pool})
+				return use(target{"https://localhost", "https://localhost", dir, filepath.Join(dir, "tokens.json"), profile, pool, images(compose)})
 			}
 		}
 	}
@@ -135,7 +141,7 @@ func selectTarget(ctx context.Context, profile string, n int, log *os.File, use 
 		if l.ExternalOrigin(url, origin) != nil || tokens == "" {
 			return l.ErrUnavailable
 		}
-		return use(target{url, origin, "", tokens, profile, nil})
+		return use(target{url, origin, "", tokens, profile, nil, nil})
 	}
 	if origin != "" || tokens != "" {
 		return l.ErrUnavailable
@@ -201,8 +207,22 @@ func run(ctx context.Context, path, profile string) (err error) {
 func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	ctx, stop := context.WithTimeout(ctx, 20*time.Minute)
+	limit := 20 * time.Minute
+	bench := len(os.Args) == 6 && os.Args[1] == "benchmark"
+	if bench {
+		// Three installations, and reconciliation slows as the journal grows.
+		limit = 75 * time.Minute
+	}
+	ctx, stop := context.WithTimeout(ctx, limit)
 	defer stop()
+	if bench {
+		if err := runBench(ctx, os.Args[2], os.Args[3], os.Args[4], os.Args[5]); err != nil {
+			fmt.Fprintln(os.Stderr, "Benchmark invalid:", err)
+			os.Exit(1)
+		}
+		fmt.Println("Every run reconciled. Times are from local emulators only.")
+		return
+	}
 	if len(os.Args) == 4 && os.Args[1] == "stress" {
 		if err := runStress(ctx, os.Args[2], os.Args[3]); err != nil {
 			fmt.Fprintln(os.Stderr, "Stress market did not pass:", err)
@@ -212,7 +232,7 @@ func main() {
 		return
 	}
 	if len(os.Args) != 3 {
-		fmt.Fprintln(os.Stderr, "usage: connect [stress] TRACE PROFILE")
+		fmt.Fprintln(os.Stderr, "usage: connect [stress] TRACE PROFILE, or connect benchmark WORKLOAD PLAN PROFILE REVISION")
 		os.Exit(2)
 	}
 	if err := run(ctx, os.Args[1], os.Args[2]); err != nil {

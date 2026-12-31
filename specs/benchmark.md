@@ -1,6 +1,8 @@
 # Ledger benchmark, revision 1
 
-Status: proposed. No code implements this yet.
+Status: the owner approved these rules on
+[31 December 2026](https://github.com/abakuc/ferenginar/pull/41#issuecomment-8258382705).
+The `plain` and `stress` workloads are built. `money` waits for the money lab.
 
 ## Purpose
 
@@ -79,8 +81,11 @@ Two questions have a definite answer.
 
 ## Running it
 
-Add `make benchmark WORKLOAD=plain PROVIDER=aws`. It starts by hand only, so
-pull requests do not get slower. Timing uses the runner's monotonic clock and
+Use `make benchmark WORKLOAD=plain PROVIDER=aws`. `stress` takes 2 games of 200
+steps, to get the longest journals. A statement read is the first page, which
+has at most 64 entries. A percentile is the nearest measured time, never an
+average of two. It starts by hand only, so pull requests do not get slower. In
+the connected workflow, choose the workload. Timing uses the runner's monotonic clock and
 includes the client.
 
 A change that makes reconciliation faster belongs to Latinum and needs its own

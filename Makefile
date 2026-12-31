@@ -81,6 +81,17 @@ energy-build:
 energy: energy-build
 	@./out/energy
 
+.PHONY: benchmark
+# Three fresh installations each. Start it by hand; pull requests never do.
+WORKLOAD ?= plain
+export WORKLOAD
+benchmark: STEPS = 200
+benchmark: stress-build
+	@set -e; plan="out/benchmark-$$WORKLOAD-$$PROVIDER.plan.jsonl"; \
+	if [ "$$WORKLOAD" = stress ]; then ./out/stress -mode model -seed "$$SEED" -games 2 -steps "$$STEPS" -file "$$plan"; fi; \
+	(cd domain && GOWORK=off go build -mod=readonly -trimpath -o ../out/connect ./cmd/connect); \
+	exec ./out/connect benchmark "$$WORKLOAD" "$$plan" "$$PROVIDER" "$$(git rev-parse HEAD)"
+
 .PHONY: stress-build
 stress-build:
 	cargo build --locked --release --bin stress --target wasm32-unknown-unknown
