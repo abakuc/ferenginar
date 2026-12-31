@@ -208,8 +208,14 @@ func (c *comparison) observe(ctx context.Context, game int) ([]int, string, erro
 			if i >= len(want.Totals) || a.Account != account(i) || a.Normal != normal || got != want.Totals[i] {
 				fail(2, "%s has %v", a.Account, got)
 			}
-			if i > 0 && new(big.Int).Add(v[0], v[2]).Cmp(v[1]) > 0 {
-				fail(4, "%s is overspent", a.Account)
+			// The treasury is debit-normal and participants are credit-normal.
+			// Each must cover what the other side posted and holds.
+			own, spent, held := v[1], v[0], v[2]
+			if i == 0 {
+				own, spent, held = v[0], v[1], v[3]
+			}
+			if new(big.Int).Add(spent, held).Cmp(own) > 0 {
+				fail(4, "%s is in minus", a.Account)
 			}
 		}
 		if sums[0].Cmp(&sums[1]) != 0 || sums[2].Cmp(&sums[3]) != 0 {
