@@ -24,3 +24,7 @@ path = "engine/src/bin/energy.rs"
 [[bin]]
 name = "stress"
 path = "engine/src/bin/stress.rs"
+
+[[bin]]
+name = "money"
+path = "engine/src/bin/money.rs"

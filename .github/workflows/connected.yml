@@ -13,7 +13,7 @@ on:
         description: Run only this benchmark, three times on each profile
         type: choice
         default: none
-        options: [none, plain, stress]
+        options: [none, plain, stress, money]
 permissions:
   contents: read
 jobs:
@@ -94,6 +94,17 @@ jobs:
           grep -E '^Cleaned latinum-' out/stress.jsonl.install.log
           jq -rs 'map(select(.compared)) | "instructions \(length), answer ms \(map(.answerMs) | add), check ms \(map(.checkMs) | add), slowest check ms \(map(.checkMs) | max)"' out/stress.jsonl.receipts
           sha256sum out/{stress.jsonl,stress.jsonl.receipts} >>out/connected.sha256
+      - name: Compare both money systems after every instruction
+        run: |
+          set -euo pipefail
+          for system in reserve modern; do
+            make simulate MODE=money SYSTEM=$system SEED=2047 FILE=out/money-$system.jsonl
+            tail -n 1 out/money-$system.jsonl.receipts | jq -e '.result == "passed" and (.knownWeaknesses | length) == 10'
+            grep -E '^Cleaned latinum-' out/money-$system.jsonl.install.log
+          done
+          # Seed 2047 declines loans and ends with a failed bank.
+          tail -n 1 out/money-modern.jsonl.receipts | jq -e '.bankFailed and .counts.declined > 0 and .counts.default > 0'
+          sha256sum out/money-{reserve,modern}.jsonl{,.receipts} >>out/connected.sha256
       - name: Check owned cancellation with host ports occupied
         working-directory: domain
         run: FERENGINAR_LIFECYCLE_PROFILE="$PROVIDER" go test -mod=readonly -count=1 -run "^TestOwnedCancellation$" -v ./cmd/connect
@@ -106,6 +117,8 @@ jobs:
             out/market.jsonl.receipts
             out/stress.jsonl
             out/stress.jsonl.receipts
+            out/money-*.jsonl
+            out/money-*.jsonl.receipts
             out/revision
             out/connected.sha256
           if-no-files-found: warn

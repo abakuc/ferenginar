@@ -223,16 +223,21 @@ func main() {
 		fmt.Println("Every run reconciled. Times are from local emulators only.")
 		return
 	}
-	if len(os.Args) == 4 && os.Args[1] == "stress" {
-		if err := runStress(ctx, os.Args[2], os.Args[3]); err != nil {
-			fmt.Fprintln(os.Stderr, "Stress market did not pass:", err)
+	if len(os.Args) == 4 {
+		s, ok := scenarios[os.Args[1]]
+		if !ok {
+			fmt.Fprintln(os.Stderr, "expected stress or money")
+			os.Exit(2)
+		}
+		if err := runScenario(ctx, s, os.Args[2], os.Args[3]); err != nil {
+			fmt.Fprintln(os.Stderr, s.title, "did not pass:", err)
 			os.Exit(1)
 		}
 		fmt.Println("Synthetic comparison complete. No independent qualification.")
 		return
 	}
 	if len(os.Args) != 3 {
-		fmt.Fprintln(os.Stderr, "usage: connect [stress] TRACE PROFILE, or connect benchmark WORKLOAD PLAN PROFILE REVISION")
+		fmt.Fprintln(os.Stderr, "usage: connect [stress|money] TRACE PROFILE, or connect benchmark WORKLOAD PLAN PROFILE REVISION")
 		os.Exit(2)
 	}
 	if err := run(ctx, os.Args[1], os.Args[2]); err != nil {

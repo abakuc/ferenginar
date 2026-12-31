@@ -2,7 +2,7 @@
 
 Status: the owner approved these rules on
 [31 December 2026](https://github.com/abakuc/ferenginar/pull/41#issuecomment-8258382705).
-The `plain` and `stress` workloads are built. `money` waits for the money lab.
+All three workloads are built.
 
 ## Purpose
 
