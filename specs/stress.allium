@@ -1,0 +1,65 @@
+-- allium: 3
+enum Flag { no | yes }
+enum Stage { planned | sent | passed }
+entity Step {
+    stage: Stage
+    derived: Flag
+    scoped: Flag
+    answered: Flag
+    balanced: Flag
+    journalled: Flag
+}
+given { item: Step }
+rule Send {
+    when: Send(derived, scoped)
+    requires: item.stage = planned
+    requires: derived = yes
+    requires: scoped = yes
+    ensures: item.stage = sent
+    ensures: item.derived = derived
+    ensures: item.scoped = scoped
+    ensures: item.answered = item.answered
+    ensures: item.balanced = item.balanced
+    ensures: item.journalled = item.journalled
+}
+rule Pass {
+    when: Pass(answered, balanced, journalled)
+    requires: item.stage = sent
+    requires: answered = yes
+    requires: balanced = yes
+    requires: journalled = yes
+    ensures: item.stage = passed
+    ensures: item.derived = item.derived
+    ensures: item.scoped = item.scoped
+    ensures: item.answered = answered
+    ensures: item.balanced = balanced
+    ensures: item.journalled = journalled
+}
+invariant RequireDerived {
+    item.stage = planned or item.derived = yes
+}
+invariant RequireScoped {
+    item.stage = planned or item.scoped = yes
+}
+invariant RequireAnswered {
+    item.stage = planned or item.stage = sent or item.answered = yes
+}
+invariant RequireBalanced {
+    item.stage = planned or item.stage = sent or item.balanced = yes
+}
+invariant RequireJournalled {
+    item.stage = planned or item.stage = sent or item.journalled = yes
+}
+surface Stress {
+    facing view: Step
+    exposes:
+        view.stage
+        view.derived
+        view.scoped
+        view.answered
+        view.balanced
+        view.journalled
+    provides:
+        Send(derived: Flag, scoped: Flag)
+        Pass(answered: Flag, balanced: Flag, journalled: Flag)
+}
