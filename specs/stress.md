@@ -1,7 +1,11 @@
-# Stress market, revision 1
+# Stress market, revision 2
 
 Status: the owner approved these rules on
 [31 December 2026](https://github.com/abakuc/ferenginar/pull/39#issuecomment-8257300673).
+Revision 2 adds attempts to overspend, after the owner required on the same day
+that no account can ever be in minus and approved the
+[Latinum rule](https://github.com/abakuc/latinum/pull/121#issuecomment-8258382035)
+that refuses them.
 The [property market](market.md) and
 [connected execution](connected.md) keep their rules and are not changed.
 
@@ -20,7 +24,7 @@ alone never passes, and the checker must itself be shown to catch faults.
 ## What Latinum promises
 
 Expected answers come from the public client at the pinned Latinum revision
-`d3cee740dc0a2142cf7b5330c3f4644203a38efb`, not from what we would like.
+`b2463fffc0eec2071716269b9c546d8e9037f4dc`, not from what we would like.
 
 | Instruction | Expected answer |
 | --- | --- |
@@ -35,10 +39,19 @@ Expected answers come from the public client at the pinned Latinum revision
 | Amount of 2^128 - 1 | Denied by the hourly limit |
 | New debit that takes the hourly total one unit over the limit | Denied |
 | Another game's token on this ledger | Conflict |
+| Transfer or hold one unit above a participant's available funds | Refused |
+| Exact repeat of a refused instruction, even once funds allow it | Refused |
+| Request ID of a refused instruction with a changed amount | Conflict |
 
 A refusal must leave both balances and the journal unchanged. It must also
 leave an unused request ID free, which a later valid use of that ID
 demonstrates. The changed amount row has no unused ID.
+
+`Refused` is different. It is Latinum's final answer to a payment the account
+cannot cover. Balances and the statement stay unchanged and nothing counts
+towards the limit, but the request ID is used up. The ledger lists the refusal
+separately with its reason, `exceeds_credits`. The run stops before opening if
+the installation does not report the `never-minus` capability.
 
 The disposable installation fixes the limit at 1000000000000 units per ledger
 in any hour. Transfers and holds count towards it in full. Captures and
@@ -51,8 +64,9 @@ is a changed profile.
 Use the treasury, four participants and scale-seven units of the property
 market. There are no sites, titles or rent. A participant's available funds
 are posted credits less posted debits less debits held. Incoming holds are
-not available until captured. The model never proposes an unaffordable debit
-for a participant. The treasury has no such bound.
+not available until captured. The model expects every debit above a
+participant's available funds to be refused. The treasury is debit-normal, so
+issuing funds is not bounded this way.
 
 A game has four parts. Open every game before the first tour, so that the token
 row can read both ledgers. Then finish one game before starting the next.
@@ -62,7 +76,10 @@ row can read both ledgers. Then finish one game before starting the next.
 2. **Tour.** Send one of every row in the table above, using fixed amounts,
    except the row one unit over the limit. That row belongs to the closing
    part. This guarantees coverage for every seed. Finish with a valid use of
-   each unused request ID that was refused.
+   each unused request ID that was refused. Then overspend by one unit, once
+   by transfer and once by hold. After each, issue 10 units to that
+   participant, so that it could now pay, and repeat the refused instruction
+   exactly and with a changed amount.
 3. **Steps.** Take 1 to 200 seeded steps, described below.
 4. **Closing.** Cancel every open hold in creation order. Then send the
    treasury debit that is one unit over the remaining limit, the debit that
@@ -80,7 +97,7 @@ modulo 2^64. Draws number from zero at the first step.
 | 1 | Paying participant, 1 plus the value modulo 4 |
 | 2 | Receiving account, chosen from the other four in number order |
 | 3 | Amount class, modulo 4 |
-| 4 | Amount value, or refusal row, modulo 8 |
+| 4 | Amount value, or refusal row, modulo 10 |
 | 5 | Open hold, modulo the number open in creation order |
 
 | Action | Instruction |
@@ -102,13 +119,14 @@ modulo 2^64. Draws number from zero at the first step.
 
 A partial capture takes 1 plus draw 4 modulo the hold less 1. It needs a hold
 of at least 2. A second resolution is a full capture of the most recently
-resolved hold. The eight refusals are, from zero: changed amount, second
+resolved hold. The ten refusals are, from zero: changed amount, second
 resolution, reduced capture equal to the hold, reduced capture one above the
-hold, missing hold, same account, 2^128 and 2^128 - 1. A step with no valid
+hold, missing hold, same account, 2^128, 2^128 - 1, and a transfer and a hold one
+unit above the available funds. A step with no valid
 instruction, such as a zero amount or no open hold, is recorded as skipped
 with its reason and sends nothing.
 
-At most 4000000000 units exist outside the treasury, so 200 steps cannot
+At most 4000000020 units exist outside the treasury, so 200 steps cannot
 reach the limit before the closing part. The implementation must check that
 bound, not assume it. A run takes 2 to 8 games, because the token row needs a
 second one. It must finish within an hour of the first debit. Otherwise old
@@ -131,9 +149,11 @@ or refused, compare all of these with the model.
    exceed its posted debits, so it cannot take back more than it issued. The
    owner extended this check to the treasury on 31 December 2026.
 5. The journal has the expected length and its newest entry has exactly the
-   expected terms and request ID.
+   expected terms and request ID. The list of refusals has the expected length
+   and its newest entry has the expected terms, request ID and reason.
 
-At the end compare the complete statement, term by term. For the token row,
+At the end compare the complete statement and the complete list of refusals,
+term by term. For the token row,
 apply the checks to both ledgers. Latinum's own `matched` status is recorded
 but satisfies none of these, because it compares Latinum with itself.
 
@@ -178,11 +198,20 @@ named. They are stand-ins for faults and are not findings about Latinum.
 | Allows one unit over the limit | 1 |
 | Applies one tenant's instruction to another's ledger | 1 or 2 |
 | Reports `matched` while a balance is wrong | 2 |
+| Allows a participant to overspend, by transfer or by hold | 1, 2, 4 and 5 |
+| Refuses an overspend and posts it anyway | 2 and 4 |
+| Writes a refused overspend to the statement | 5 |
+| Leaves a refusal out of the list, lists it twice or changes it later | 5 |
+| Gives the wrong reason for a refusal | 5 |
+| Answers conflict to an overspend | 1 and 5 |
+| Accepts a refused instruction once funds allow it | 1, 2 and 5 |
+| Frees the request ID of a refused overspend | 1, 2 and 5 |
+| Counts a refused overspend towards the limit | 1, 2 and 5 |
 
 The two rows about errors that disappear by the end must also be run with only
 the final comparison enabled, and must pass it. That shows the per-step check
-is needed. Separately, change the model to overspend once and confirm that
-check 4 stops it. A check that no planted fault exercises is not evidence.
+is needed. Separately, change the model to expect one overspend to succeed on
+a ledger that allows it, and confirm that check 4 stops it. A check that no planted fault exercises is not evidence.
 
 ## Known weaknesses
 
@@ -191,12 +220,17 @@ open row. Closing a row needs a reviewed change here.
 
 | ID | Weakness | Effect |
 | --- | --- | --- |
-| W1 | Latinum's public client does not refuse a participant who overspends. The normal side of an account is a classification and sets no balance limit. The model prevents it instead | No claim that Latinum prevents overspending |
-| W2 | The hourly limit stops debits long before 128-bit totals. An overflow refused by the engine would leave the tenant waiting for an operator, as Latinum documents | No claim about totals near 2^128 |
+| W2 | The hourly limit stops debits long before 128-bit totals | No claim about totals near 2^128 |
 | W3 | Accepted amounts stay at or below 1000000000000 units | No claim about large accepted amounts |
 | W4 | One instruction at a time, with no injected crash, lost reply or restart | No claim about concurrency or recovery |
 | W5 | The seeds are public and the model and checker share an author | Not an independent or hidden test |
 | W6 | The installation supports aws, cloudflare and gcp only | No claim about postgres |
+
+W1 was that Latinum did not refuse a participant who overspends. Revision 2
+closes it: every run now attempts overspends and fails unless Latinum refuses
+them. This covers one unit above the available funds, one instruction at a time,
+on the three supported profiles. Taking back more than the treasury issued is
+not attempted here, because participants cannot hold more than was issued.
 
 ## Running it
 

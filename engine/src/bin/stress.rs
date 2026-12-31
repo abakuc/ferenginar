@@ -1,4 +1,4 @@
-//! Stress market, revision 1. See specs/stress.md.
+//! Stress market, revision 2. See specs/stress.md.
 //! Derives one whole game and every expected answer before anything is sent.
 //! Where the specification leaves a term open this module fixes it: a refusal
 //! drawn in a step uses the drawn accounts and one unit, and repeated or
@@ -10,6 +10,10 @@ use std::cell::RefCell;
 fn main() {}
 
 const ISSUE: u64 = 1_000_000_000;
+/// Issued to a participant after each overspend in the tour.
+const TOP_UP: u64 = 10;
+/// The most that can exist outside the treasury before the closing part.
+const OUTSIDE: u64 = 4 * ISSUE + 2 * TOP_UP;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 #[repr(u64)]
@@ -30,6 +34,7 @@ enum Expect {
     Accepted,
     Conflict,
     Denied,
+    Refused,
 }
 /// The table row an instruction exercises, or the reason a step sent nothing.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -53,6 +58,10 @@ enum Case {
     Widest,
     OverLimit,
     OtherToken,
+    Overspend,
+    OverspendHold,
+    RefusedRepeat,
+    RefusedChange,
     NoFunds,
     ZeroAmount,
     NoHold,
@@ -77,6 +86,7 @@ struct Row {
     pending: u64,
     accounts: u64,
     journal: u64,
+    refused: u64,
     totals: [Totals; 5],
 }
 #[derive(Clone, Copy)]
@@ -95,6 +105,7 @@ struct Game {
     totals: [Totals; 5],
     accounts: u64,
     journal: u64,
+    refused: u64,
     next: u64,
     spent: u64,
     limit: u64,
@@ -138,6 +149,7 @@ impl Game {
             pending,
             accounts: self.accounts,
             journal: self.journal,
+            refused: self.refused,
             totals: self.totals,
         });
     }
@@ -251,6 +263,27 @@ impl Game {
         self.push(d.kind, case, expect, d, pending, wide);
         id
     }
+    /// Pays or holds one unit more than the participant has. The ledger refuses
+    /// it, keeps the request ID and counts nothing towards the limit.
+    fn overspend(&mut self, kind: Kind, from: usize, to: usize) -> Debit {
+        let d = Debit {
+            id: self.id(),
+            kind,
+            from,
+            to,
+            amount: self.available(from) + 1,
+        };
+        // Otherwise the hourly limit would answer first.
+        assert!(from != 0 && from != to && self.spent + d.amount <= self.limit);
+        self.refused += 1;
+        let case = if kind == Kind::Reserve {
+            Case::OverspendHold
+        } else {
+            Case::Overspend
+        };
+        self.push(kind, case, Expect::Refused, d, 0, 0);
+        d
+    }
     fn opening(&mut self) {
         let d = Debit {
             id: self.id(),
@@ -306,6 +339,16 @@ impl Game {
         for id in free {
             self.debit(Kind::Transfer, id, 1, 2, 1);
         }
+        // Afterwards the payer has enough. The refusal must still stand.
+        for (kind, from, to) in [(Kind::Transfer, 1, 2), (Kind::Reserve, 3, 4)] {
+            let d = self.overspend(kind, from, to);
+            let id = self.id();
+            self.debit(Kind::Transfer, id, 0, from, TOP_UP);
+            assert!(self.available(from) >= d.amount);
+            self.push(kind, Case::RefusedRepeat, Expect::Refused, d, 0, 0);
+            let changed = Debit { amount: 1, ..d };
+            self.push(kind, Case::RefusedChange, Expect::Conflict, changed, 0, 0);
+        }
     }
     fn act(&mut self, d: [u64; 6]) {
         let action = d[0] % 16;
@@ -351,6 +394,14 @@ impl Game {
                 }
             }
             12 => self.repeat(),
+            _ if d[4] % 10 >= 8 => {
+                let kind = if d[4] % 10 == 8 {
+                    Kind::Transfer
+                } else {
+                    Kind::Reserve
+                };
+                self.overspend(kind, from, to);
+            }
             _ => {
                 let case = [
                     Case::ChangedAmount,
@@ -361,7 +412,7 @@ impl Game {
                     Case::SameAccount,
                     Case::TooWide,
                     Case::Widest,
-                ][(d[4] % 8) as usize];
+                ][(d[4] % 10) as usize];
                 let hold = index.map(|i| self.open[i]);
                 if matches!(case, Case::ReducedEqual | Case::ReducedAbove) && hold.is_none() {
                     return self.skip(Case::NoHold);
@@ -409,6 +460,7 @@ fn play(seed: u64, game: u32, steps: u32, limit: u64) -> Vec<Row> {
         totals: [[0; 4]; 5],
         accounts: 0,
         journal: 0,
+        refused: 0,
         next: 0,
         spent: 0,
         limit,
@@ -435,8 +487,8 @@ thread_local! { static ROWS: RefCell<Vec<Row>> = const { RefCell::new(Vec::new()
 /// Returns the number of rows, or zero when the inputs are out of bounds.
 #[no_mangle]
 pub extern "C" fn start_stress(seed: u64, game: u32, steps: u32, limit: u64) -> u32 {
-    // Four billion units can move at most once per step.
-    let bound = (u64::from(steps) + 2) * 4 * ISSUE;
+    // Those units can move at most once per step.
+    let bound = (u64::from(steps) + 2) * OUTSIDE;
     let rows = if !(1..=8).contains(&game) || !(1..=200).contains(&steps) || limit <= bound {
         Vec::new()
     } else {
@@ -469,6 +521,7 @@ pub extern "C" fn stress_field(row: u32, field: u32) -> u64 {
             10 => r.pending,
             11 => r.accounts,
             12 => r.journal,
+            13 => r.refused,
             14..=33 => {
                 let n = (field - 14) as usize;
                 r.totals[n / 4][n % 4]
@@ -491,7 +544,7 @@ mod tests {
             for game in [1, 8] {
                 let rows = play(seed, game, 200, LIMIT);
                 assert!(rows.len() <= 1024);
-                let (mut before, mut journal) = ([[0; 4]; 5], 0);
+                let (mut before, mut journal, mut refused) = ([[0; 4]; 5], 0, 0);
                 for r in &rows {
                     *seen.entry(r.case).or_default() += 1;
                     for side in [0, 2] {
@@ -501,6 +554,7 @@ mod tests {
                     }
                     // No account is ever in minus on its normal side.
                     assert!(r.totals[0][1] + r.totals[0][3] <= r.totals[0][0]);
+                    assert!(r.part == 3 || r.totals[0][0] - r.totals[0][1] <= OUTSIDE);
                     for t in &r.totals[1..] {
                         assert!(t[0] + t[2] <= t[1]);
                     }
@@ -509,7 +563,13 @@ mod tests {
                     if !adds {
                         assert_eq!(r.totals, before);
                     }
-                    (before, journal) = (r.totals, r.journal);
+                    let new = matches!(r.case, Case::Overspend | Case::OverspendHold);
+                    assert_eq!(r.refused, refused + u64::from(new));
+                    if new {
+                        let [debits, credits, held, _] = before[r.from];
+                        assert_eq!(r.amount, credits - debits - held + 1);
+                    }
+                    (before, journal, refused) = (r.totals, r.journal, r.refused);
                 }
                 assert!(before.iter().all(|t| t[2] == 0 && t[3] == 0));
             }
@@ -526,7 +586,7 @@ mod tests {
                 .filter(|r| r.part != 2)
                 .map(|r| r.case as u64)
                 .collect();
-            assert!((0..=Case::OtherToken as u64).all(|c| seen.contains(&c)));
+            assert!((0..=Case::RefusedChange as u64).all(|c| seen.contains(&c)));
         }
     }
     #[test]
@@ -534,7 +594,17 @@ mod tests {
         let rows = play(42, 1, 200, LIMIT);
         let mut accepted = HashSet::new();
         let mut refused = HashSet::new();
+        let mut burned = HashSet::new();
         for r in rows.iter().filter(|r| r.expect != Expect::Skip) {
+            // The ledger keeps the ID of what it refused, and nothing reuses it.
+            let again = matches!(r.case, Case::RefusedRepeat | Case::RefusedChange);
+            assert_eq!(burned.contains(&r.id), again);
+            if r.expect == Expect::Refused {
+                burned.insert(r.id);
+            }
+            if burned.contains(&r.id) {
+                continue;
+            }
             let known = matches!(r.case, Case::Repeat | Case::ChangedAmount);
             assert_eq!(accepted.contains(&r.id), known);
             assert!(r.id != 0);
@@ -565,14 +635,15 @@ mod tests {
             (9, 1, LIMIT),
             (1, 0, LIMIT),
             (1, 201, LIMIT),
-            (1, 200, 808 * ISSUE),
+            (1, 200, 202 * OUTSIDE),
         ] {
             assert_eq!(start_stress(42, game, steps, limit), 0);
         }
+        assert!(start_stress(42, 8, 200, LIMIT) > 200);
         let n = start_stress(42, 1, 10, LIMIT);
         assert!(n > 40);
         assert_eq!(stress_field(n, 0), u64::MAX);
-        assert_eq!(stress_field(0, 13), u64::MAX);
+        assert_eq!(stress_field(0, 13), 0);
         assert_eq!(stress_field(0, 34), u64::MAX);
         // After the first issue the treasury owes it and one participant has it.
         assert_eq!(stress_field(6, 14), ISSUE);
