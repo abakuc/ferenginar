@@ -24,7 +24,7 @@ alone never passes, and the checker must itself be shown to catch faults.
 ## What Latinum promises
 
 Expected answers come from the public client at the pinned Latinum revision
-`b2463fffc0eec2071716269b9c546d8e9037f4dc`, not from what we would like.
+`cbc7ba4515e43a5285de490363cfb96bcc572288`, not from what we would like.
 
 | Instruction | Expected answer |
 | --- | --- |
