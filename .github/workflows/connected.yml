@@ -14,6 +14,10 @@ on:
         type: choice
         default: none
         options: [none, plain, stress, money]
+      demonstration:
+        description: Run the frozen demonstration instead, from main
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -52,8 +56,84 @@ jobs:
           path: out/benchmark-*.json
           if-no-files-found: warn
           retention-days: 90
+  # specs/demonstration.md. Every part runs even if an earlier one failed.
+  demonstration:
+    if: github.event_name == 'workflow_dispatch' && inputs.demonstration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        provider: [aws, cloudflare, gcp]
+    env:
+      GOFLAGS: -p=2
+      GOWORK: 'off'
+      PROVIDER: ${{ matrix.provider }}
+      REF: ${{ github.ref }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - run: rustup toolchain install 1.85.1 --profile minimal --target wasm32-unknown-unknown
+      - name: Record the candidate and what the runner holds
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          jq -n --arg ref "$REF" --arg commit "$(git rev-parse HEAD)" --arg tree "$(git rev-parse 'HEAD^{tree}')" --arg run "$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT" --arg provider "$PROVIDER" '{ref:$ref,commit:$commit,tree:$tree,run:$run,provider:$provider}' >out/candidate.json
+          cat out/candidate.json
+          bash domain/snapshot.sh | tee out/before.txt
+      - name: Catch every planted fault on the test ledgers
+        working-directory: domain
+        run: go test -mod=readonly -count=1 -race -v ./cmd/connect | tee ../out/faults.txt
+      - name: A. Property market
+        if: always()
+        run: make simulate SEED=42 GAMES=2 TURNS=96 FILE=out/a-market.jsonl && make replay SEED=42 GAMES=2 TURNS=96 FILE=out/a-market.jsonl
+      - name: B. Stress market
+        if: always()
+        run: make simulate MODE=stress SEED=42 GAMES=2 STEPS=200 FILE=out/b-stress.jsonl && make replay MODE=stress FILE=out/b-stress.jsonl
+      - name: C. Fractional reserve to completion
+        if: always()
+        run: make simulate MODE=money-complete SEED=2047 FILE=out/c-reserve.jsonl && make replay MODE=money FILE=out/c-reserve.jsonl
+      - name: D. Modern banking
+        if: always()
+        run: make simulate MODE=money SYSTEM=modern SEED=2047 LENGTH=12 FILE=out/d-modern.jsonl && make replay MODE=money FILE=out/d-modern.jsonl
+      - name: E. Competing instructions and the wrong plan
+        if: always()
+        run: make simulate MODE=compete FILE=out/e-compete.jsonl
+      - name: Judge the evidence
+        if: always()
+        run: |
+          set -euo pipefail
+          bash domain/snapshot.sh | tee out/after.txt
+          docker image ls --digests --no-trunc >out/images.txt
+          go version -m out/connect >out/connect.txt
+          (cd out && sha256sum connect market stress money *.jsonl *.receipts *.install.log *.txt candidate.json >SHA256SUMS)
+          cmp out/before.txt out/after.txt
+          test "$(jq -r .ref out/candidate.json)" = refs/heads/main
+          tail -n 1 out/a-market.jsonl.receipts | jq -e '.outcome == "compared"'
+          for part in b-stress c-reserve d-modern e-compete; do tail -n 1 "out/$part.jsonl.receipts" | jq -e '.result == "passed"'; done
+          tail -n 1 out/d-modern.jsonl.receipts | jq -e '.bankFailed and .counts.declined > 0 and .counts.default > 0'
+          tail -n 1 out/e-compete.jsonl.receipts | jq -e '.wrongPlanFailed and (.contests | length) == 5 and all(.contests[]; .overlaps >= 20)'
+          for log in out/*.install.log; do test "$(grep -c "^Cleaned latinum-$PROVIDER-" "$log")" -eq 1; done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: demonstration-${{ matrix.provider }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            out/*.jsonl
+            out/*.receipts
+            out/*.install.log
+            out/*.txt
+            out/candidate.json
+            out/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 90
   market:
-    if: github.event_name != 'workflow_dispatch' || inputs.workload == 'none'
+    if: github.event_name != 'workflow_dispatch' || (inputs.workload == 'none' && !inputs.demonstration)
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     strategy:
@@ -105,6 +185,13 @@ jobs:
           # Seed 2047 declines loans and ends with a failed bank.
           tail -n 1 out/money-modern.jsonl.receipts | jq -e '.bankFailed and .counts.declined > 0 and .counts.default > 0'
           sha256sum out/money-{reserve,modern}.jsonl{,.receipts} >>out/connected.sha256
+      - name: Send competing instructions, and a plan that must fail
+        run: |
+          set -euo pipefail
+          make simulate MODE=compete FILE=out/compete.jsonl
+          tail -n 1 out/compete.jsonl.receipts | jq -e '.result == "passed" and .wrongPlanFailed'
+          grep -E '^Cleaned latinum-' out/compete.jsonl.install.log
+          sha256sum out/compete.jsonl{,.receipts} >>out/connected.sha256
       - name: Check owned cancellation with host ports occupied
         working-directory: domain
         run: FERENGINAR_LIFECYCLE_PROFILE="$PROVIDER" go test -mod=readonly -count=1 -run "^TestOwnedCancellation$" -v ./cmd/connect
@@ -119,6 +206,8 @@ jobs:
             out/stress.jsonl.receipts
             out/money-*.jsonl
             out/money-*.jsonl.receipts
+            out/compete.jsonl
+            out/compete.jsonl.receipts
             out/revision
             out/connected.sha256
           if-no-files-found: warn

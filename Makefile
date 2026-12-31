@@ -42,7 +42,15 @@ simulate: build $(if $(filter stress%,$(MODE)),stress-build) $(if $(filter money
 	    (cd domain && GOWORK=off go build -mod=readonly -trimpath -o ../out/connect ./cmd/connect); \
 	    env -u LATINUM_URL ./out/money -mode model -system "$$SYSTEM" -seed "$$SEED" -length "$$LENGTH" -file "$$FILE"; \
 	    exec ./out/connect money "$$FILE" "$$PROVIDER" ;; \
-	  *) echo 'Expected MODE=model, connected, stress, stress-model, money or money-model' >&2; exit 2 ;; \
+	  money-complete) set -e; \
+	    (cd domain && GOWORK=off go build -mod=readonly -trimpath -o ../out/connect ./cmd/connect); \
+	    env -u LATINUM_URL ./out/money -mode model -system reserve -seed "$$SEED" -length 300 -file "$$FILE"; \
+	    exec ./out/connect money-complete "$$FILE" "$$PROVIDER" ;; \
+	  compete) set -e; \
+	    (cd domain && GOWORK=off go build -mod=readonly -trimpath -o ../out/connect ./cmd/connect); \
+	    test ! -e "$$FILE"; ./out/connect compete-plan >"$$FILE"; \
+	    exec ./out/connect compete "$$FILE" "$$PROVIDER" ;; \
+	  *) echo 'Expected MODE=model, connected, stress, stress-model, money, money-model, money-complete or compete' >&2; exit 2 ;; \
 	esac
 replay: build $(if $(filter stress%,$(MODE)),stress-build) $(if $(filter money%,$(MODE)),money-build)
 	$(if $(filter money%,$(MODE)),./out/money -mode replay -file "$$FILE",$(if $(filter stress%,$(MODE)),./out/stress -mode replay -file "$$FILE",./out/market -mode replay -file "$$FILE" $(HUMAN_FLAG)))

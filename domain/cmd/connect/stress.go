@@ -66,6 +66,9 @@ type stressPlan struct {
 
 // ledger gives each scenario its own ledger numbers.
 func (p stressPlan) ledger(game int) uint32 {
+	if p.System == competeSystem {
+		return uint32(83000 + game)
+	}
 	if p.System != "" {
 		return uint32(82000 + game)
 	}
@@ -74,6 +77,9 @@ func (p stressPlan) ledger(game int) uint32 {
 
 // accounts lists every account in registration order.
 func (p stressPlan) accounts() []named {
+	if p.System == competeSystem {
+		return competeAccounts
+	}
 	if p.System != "" {
 		return moneyAccounts
 	}
@@ -161,7 +167,9 @@ func (p stressPlan) read(d *json.Decoder) (stressPlan, error) {
 
 func (p stressPlan) instruction(r stressRow) (l.Instruction, error) {
 	scope := "ferenginar/stress/1/"
-	if p.System != "" {
+	if p.System == competeSystem {
+		scope = "ferenginar/compete/1/"
+	} else if p.System != "" {
 		scope = "ferenginar/money/1/" + p.System + "/"
 	}
 	hash := sha256.Sum256([]byte(scope + p.Seed + "/" + strconv.Itoa(r.Game)))
@@ -216,6 +224,8 @@ type comparison struct {
 	// Tests turn this off to show which faults only a per-step check finds. The
 	// benchmark turns it off so that checks do not hide the answer times.
 	every bool
+	// When set, checks run only after these rows. The long money run uses it.
+	sample func(r stressRow) bool
 	// Cases that must be seen before the run can pass.
 	required []string
 	// Called after each answer that agreed, with the time it took.
@@ -271,7 +281,7 @@ func (c *comparison) observe(ctx context.Context, game int) ([]int, string, erro
 	id, names := c.plan.ledger(game+1), c.plan.accounts()
 	// The money lab numbers the rule for every account of every book.
 	minus := 4
-	if c.plan.System != "" {
+	if c.plan.System != "" && c.plan.System != competeSystem {
 		minus = 9
 	}
 	s, err := c.clients[game].Reconcile(ctx, id)
@@ -398,7 +408,14 @@ func (c *comparison) step(ctx context.Context, game int, r stressRow) error {
 		checks = []int{1}
 		detail = fmt.Sprintf("[1] %s was %s, expected %s ", r.Case, got, r.Expect)
 	}
-	if c.every {
+	compared := c.every && (c.sample == nil || c.sample(r))
+	if c.every && !compared && c.books != nil {
+		// Money made between checks is still counted.
+		if _, _, err := c.books(r, nil); err != nil {
+			return err
+		}
+	}
+	if compared {
 		ledgers := []int{game}
 		if sender != game {
 			ledgers = append(ledgers, sender)
@@ -436,7 +453,7 @@ func (c *comparison) step(ctx context.Context, game int, r stressRow) error {
 			return err
 		}
 	}
-	return c.log.Encode(map[string]any{"game": r.Game, "row": r.Index, "answer": got, "compared": c.every, "answerMs": answered.Sub(started).Milliseconds(), "checkMs": c.now().Sub(answered).Milliseconds()})
+	return c.log.Encode(map[string]any{"game": r.Game, "row": r.Index, "answer": got, "compared": compared, "answerMs": answered.Sub(started).Milliseconds(), "checkMs": c.now().Sub(answered).Milliseconds()})
 }
 
 // finish compares the closing balances and the complete statement.
@@ -538,11 +555,14 @@ type scenario struct {
 	required       func(stressPlan) []string
 	weaknesses     []string
 	books          func(stressPlan, *json.Encoder) func(stressRow, []l.Balance) ([]int, string, error)
+	sample         func(stressPlan) func(stressRow) bool
 }
 
 var scenarios = map[string]scenario{
-	"stress": {"Stress market", "stress", stressPlans, func(stressPlan) []string { return required }, weaknesses, nil},
-	"money":  {"Money lab", "money", moneyPlans, moneyRequired, append(slices.Clone(weaknesses), moneyWeaknesses...), moneyBooks},
+	"stress": {"Stress market", "stress", stressPlans, func(stressPlan) []string { return required }, weaknesses, nil, nil},
+	"money":  {"Money lab", "money", moneyPlans, moneyRequired, append(slices.Clone(weaknesses), moneyWeaknesses...), moneyBooks, nil},
+	// The same plan to completion, which is too long to check at every row.
+	"money-complete": {"Money lab to completion", "money", completePlans, moneyRequired, append(append(slices.Clone(weaknesses), moneyWeaknesses...), "M6 checked after every instruction only up to stage 20"), moneyBooks, completeSample},
 }
 
 func (s scenario) load(ctx context.Context, path string) ([]byte, stressPlan, error) {
@@ -589,6 +609,9 @@ func runScenario(ctx context.Context, s scenario, path, profile string) error {
 		c.required = s.required(p)
 		if s.books != nil {
 			c.books = s.books(p, enc)
+		}
+		if s.sample != nil {
+			c.sample = s.sample(p)
 		}
 		started = time.Now()
 		err = c.run(ctx)
