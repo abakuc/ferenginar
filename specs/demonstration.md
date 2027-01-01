@@ -108,6 +108,18 @@ These must fail for the stated reason. A setup error does not count.
 
 The planted faults of parts B to D run again in the same workflow.
 
+## Proposed change after the counted run
+
+The run above is finished and its record does not change. Latinum has since
+[changed one answer](https://github.com/abakuc/latinum/pull/144#issuecomment-8266955113):
+whoever loses the third pair, capture against cancellation, is `refused` instead
+of getting a conflict. Later runs of part E expect that, and check that the
+refusal is listed with the right reason: `pending_transfer_already_posted` if the
+capture won, `pending_transfer_already_voided` if the cancellation did.
+
+Latinum now keeps a queue for each tenant and may put both instructions of a
+pair into one batch. The allowed results stay the same.
+
 ## Clean disposal
 
 List the runner's containers, volumes, networks and private directories before

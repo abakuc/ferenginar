@@ -1,4 +1,4 @@
-# Stress market, revision 2
+# Stress market, revision 3
 
 Status: the owner approved these rules on
 [31 December 2026](https://github.com/abakuc/ferenginar/pull/39#issuecomment-8257300673).
@@ -6,7 +6,17 @@ Revision 2 adds attempts to overspend, after the owner required on the same day
 that no account can ever be in minus and approved the
 [Latinum rule](https://github.com/abakuc/latinum/pull/121#issuecomment-8258382035)
 that refuses them.
-The [property market](market.md) and
+
+**Revision 3 is proposed.** Latinum replaced its journal, as its owner
+[approved](https://github.com/abakuc/latinum/pull/144#issuecomment-8266955113).
+Two of its answers changed, and this page takes expected answers from Latinum:
+
+- A second capture or cancellation of a hold is `refused`. It was a conflict. It
+  is now listed with its reason and uses up its request ID.
+- The largest amount is 2^96 units. It was 2^128 - 1.
+
+Until the owner approves revision 3, revision 2 applies. The
+[property market](market.md) and
 [connected execution](connected.md) keep their rules and are not changed.
 
 ## Purpose
@@ -24,33 +34,35 @@ alone never passes, and the checker must itself be shown to catch faults.
 ## What Latinum promises
 
 Expected answers come from the public client at the pinned Latinum revision
-`cbc7ba4515e43a5285de490363cfb96bcc572288`, not from what we would like.
+`5a7fc42ea2aa45846db9267d183d4ca8e17b2f78`, not from what we would like.
 
 | Instruction | Expected answer |
 | --- | --- |
 | Valid registration, transfer, hold, full capture, reduced capture or cancellation | Accepted |
 | Exact repeat of a confirmed instruction | Accepted, nothing added |
 | Known request ID with a changed amount | Conflict |
-| Second resolution of a hold | Conflict |
+| Second resolution of a hold | Refused |
 | Reduced capture equal to the hold, or above it | Conflict |
 | Resolution of a hold that does not exist | Conflict |
 | Same account on both sides | Conflict |
-| Amount of 2^128 | Conflict |
-| Amount of 2^128 - 1 | Denied by the hourly limit |
+| Amount of 2^96 + 1 | Conflict |
+| Amount of 2^96 | Denied by the hourly limit |
 | New debit that takes the hourly total one unit over the limit | Denied |
 | Another game's token on this ledger | Conflict |
 | Transfer or hold one unit above a participant's available funds | Refused |
 | Exact repeat of a refused instruction, even once funds allow it | Refused |
-| Request ID of a refused instruction with a changed amount | Conflict |
+| Request ID of a refused instruction with changed terms | Conflict |
 
-A refusal must leave both balances and the journal unchanged. It must also
-leave an unused request ID free, which a later valid use of that ID
+A conflict or a denial must leave both balances and the journal unchanged. It
+must also leave an unused request ID free, which a later valid use of that ID
 demonstrates. The changed amount row has no unused ID.
 
 `Refused` is different. It is Latinum's final answer to a payment the account
-cannot cover. Balances and the statement stay unchanged and nothing counts
-towards the limit, but the request ID is used up. The ledger lists the refusal
-separately with its reason, `exceeds_credits`. The run stops before opening if
+cannot cover, and to a hold that is already resolved. Balances and the
+statement stay unchanged and nothing counts towards the limit, but the request
+ID is used up. The ledger lists the refusal separately with its reason:
+`exceeds_credits`, `pending_transfer_already_posted` after a capture, or
+`pending_transfer_already_voided` after a cancellation. The run stops before opening if
 the installation does not report the `never-minus` capability.
 
 The disposable installation fixes the limit at 1000000000000 units per ledger
@@ -76,10 +88,11 @@ row can read both ledgers. Then finish one game before starting the next.
 2. **Tour.** Send one of every row in the table above, using fixed amounts,
    except the row one unit over the limit. That row belongs to the closing
    part. This guarantees coverage for every seed. Finish with a valid use of
-   each unused request ID that was refused. Then overspend by one unit, once
+   each unused request ID after a conflict or denial. Then overspend by one unit, once
    by transfer and once by hold. After each, issue 10 units to that
    participant, so that it could now pay, and repeat the refused instruction
-   exactly and with a changed amount.
+   exactly and with a changed amount. Last, repeat the refused second capture
+   exactly, and then try to cancel the same hold under its request ID.
 3. **Steps.** Take 1 to 200 seeded steps, described below.
 4. **Closing.** Cancel every open hold in creation order. Then send the
    treasury debit that is one unit over the remaining limit, the debit that
@@ -121,7 +134,7 @@ A partial capture takes 1 plus draw 4 modulo the hold less 1. It needs a hold
 of at least 2. A second resolution is a full capture of the most recently
 resolved hold. The ten refusals are, from zero: changed amount, second
 resolution, reduced capture equal to the hold, reduced capture one above the
-hold, missing hold, same account, 2^128, 2^128 - 1, and a transfer and a hold one
+hold, missing hold, same account, 2^96 + 1, 2^96, and a transfer and a hold one
 unit above the available funds. A step with no valid
 instruction, such as a zero amount or no open hold, is recorded as skipped
 with its reason and sends nothing.
@@ -203,7 +216,7 @@ named. They are stand-ins for faults and are not findings about Latinum.
 | Writes a refused overspend to the statement | 5 |
 | Leaves a refusal out of the list, lists it twice or changes it later | 5 |
 | Gives the wrong reason for a refusal | 5 |
-| Answers conflict to an overspend | 1 and 5 |
+| Answers conflict to an overspend or to a second capture | 1 and 5 |
 | Accepts a refused instruction once funds allow it | 1, 2 and 5 |
 | Frees the request ID of a refused overspend | 1, 2 and 5 |
 | Counts a refused overspend towards the limit | 1, 2 and 5 |
@@ -220,7 +233,7 @@ open row. Closing a row needs a reviewed change here.
 
 | ID | Weakness | Effect |
 | --- | --- | --- |
-| W2 | The hourly limit stops debits long before 128-bit totals | No claim about totals near 2^128 |
+| W2 | The hourly limit stops debits long before the largest totals | No claim about totals near 2^128 |
 | W3 | Accepted amounts stay at or below 1000000000000 units | No claim about large accepted amounts |
 | W4 | One instruction at a time, with no injected crash, lost reply or restart | No claim about concurrency or recovery |
 | W5 | The seeds are public and the model and checker share an author | Not an independent or hidden test |
