@@ -108,8 +108,10 @@ These must fail for the stated reason. A setup error does not count.
 
 The planted faults of parts B to D run again in the same workflow.
 
-## Proposed change after the counted run
+## Change after the counted run
 
+The owner [approved](https://github.com/abakuc/ferenginar/pull/53#issuecomment-8269379893)
+this change on 1 January 2027.
 The run above is finished and its record does not change. Latinum has since
 [changed one answer](https://github.com/abakuc/latinum/pull/144#issuecomment-8266955113):
 whoever loses the third pair, capture against cancellation, is `refused` instead

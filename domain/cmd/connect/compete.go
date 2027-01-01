@@ -28,7 +28,7 @@ const trialsWanted, trialsAllowed = 20, 30
 var competeAccounts = []named{{account(0), "debit"}, {account(1), "credit"}, {account(2), "credit"}, {account(3), "credit"}}
 
 var competeWeaknesses = []string{
-	"Latinum handles one request at a time, so two never run inside it at once",
+	"Latinum carries out one batch at a time for each tenant, so two never run inside it at once",
 	"W5 one author for the plan and the checker",
 	"W6 aws, cloudflare and gcp only",
 }
@@ -44,6 +44,7 @@ type allowed struct {
 	Answers [2]string
 	// The leg that is recorded, or refused, if any.
 	Journal, Refused int
+	Codes            []string
 	Totals           [4][4]int64
 	// Sent afterwards, so that the buyer always ends with nothing.
 	After []leg
@@ -67,6 +68,7 @@ func contests() []contest {
 	fund := leg{Kind: "transfer", Request: "fund", Amount: trialAmount, From: 0, To: 1}
 	paid := func(to int) (t [4][4]int64) { t[1][0], t[to][1] = 200, 200; return }
 	held := func(to int) (t [4][4]int64) { t[1][2], t[to][3] = 200, 200; return }
+	const posted, voided = "pending_transfer_already_posted", "pending_transfer_already_voided"
 	released := func(posted int64) (t [4][4]int64) {
 		t[1][2], t[2][3], t[1][0], t[2][1] = -200, -200, posted, posted
 		return
@@ -74,26 +76,26 @@ func contests() []contest {
 	capture := func(id string) leg { return leg{Kind: "post", Request: "capture", Pending: id} }
 	return []contest{
 		{"purchases", []leg{fund}, [2]leg{pay("a", 2), pay("b", 3)}, []allowed{
-			{[2]string{"accepted", "refused"}, 0, 1, paid(2), nil},
-			{[2]string{"refused", "accepted"}, 1, 0, paid(3), nil}}},
+			{[2]string{"accepted", "refused"}, 0, 1, []string{"exceeds_credits"}, paid(2), nil},
+			{[2]string{"refused", "accepted"}, 1, 0, []string{"exceeds_credits"}, paid(3), nil}}},
 		{"holds", []leg{fund}, [2]leg{hold("a", 2), hold("b", 3)}, []allowed{
-			{[2]string{"accepted", "refused"}, 0, 1, held(2), []leg{capture("a")}},
-			{[2]string{"refused", "accepted"}, 1, 0, held(3), []leg{capture("b")}}}},
+			{[2]string{"accepted", "refused"}, 0, 1, []string{"exceeds_credits"}, held(2), []leg{capture("a")}},
+			{[2]string{"refused", "accepted"}, 1, 0, []string{"exceeds_credits"}, held(3), []leg{capture("b")}}}},
 		{"resolutions", []leg{fund, hold("hold", 2)}, [2]leg{{Kind: "post", Request: "a", Pending: "hold"}, {Kind: "void", Request: "b", Pending: "hold"}}, []allowed{
-			{[2]string{"accepted", "conflict"}, 0, none, released(200), nil},
-			{[2]string{"conflict", "accepted"}, 1, none, released(0), []leg{pay("empty", 3)}}}},
+			{[2]string{"accepted", "refused"}, 0, 1, []string{posted}, released(200), nil},
+			{[2]string{"refused", "accepted"}, 1, 0, []string{voided}, released(0), []leg{pay("empty", 3)}}}},
 		{"same", []leg{fund}, [2]leg{pay("a", 2), pay("a", 2)}, []allowed{
-			{[2]string{"accepted", "accepted"}, 0, none, paid(2), nil}}},
+			{[2]string{"accepted", "accepted"}, 0, none, nil, paid(2), nil}}},
 		{"terms", []leg{fund}, [2]leg{pay("a", 2), pay("a", 3)}, []allowed{
-			{[2]string{"accepted", "conflict"}, 0, none, paid(2), nil},
-			{[2]string{"conflict", "accepted"}, 1, none, paid(3), nil}}},
+			{[2]string{"accepted", "conflict"}, 0, none, nil, paid(2), nil},
+			{[2]string{"conflict", "accepted"}, 1, none, nil, paid(3), nil}}},
 	}
 }
 
 func competePlan() []byte {
 	var out bytes.Buffer
 	enc := json.NewEncoder(&out)
-	_ = enc.Encode(map[string]any{"schema": "ferenginar.compete.v1", "mode": "compete", "scale": 7, "wanted": trialsWanted, "allowed": trialsAllowed, "accounts": competeAccounts})
+	_ = enc.Encode(map[string]any{"schema": "ferenginar.compete.v2", "mode": "compete", "scale": 7, "wanted": trialsWanted, "allowed": trialsAllowed, "accounts": competeAccounts})
 	for _, c := range contests() {
 		_ = enc.Encode(c)
 	}
@@ -287,7 +289,7 @@ func (c *competition) trial(ctx context.Context, k contest, n int, result *conte
 			}
 		}
 		if a.Refused != none {
-			c.refused[c.game] = append(c.refused[c.game], l.Refusal{Instruction: terms[a.Refused], Codes: []string{"exceeds_credits"}})
+			c.refused[c.game] = append(c.refused[c.game], l.Refusal{Instruction: terms[a.Refused], Codes: a.Codes})
 			c.refusal++
 		}
 		if c.wrong {

@@ -1,4 +1,4 @@
-//! Stress market, revision 2. See specs/stress.md.
+//! Stress market, revision 3. See specs/stress.md.
 //! Derives one whole game and every expected answer before anything is sent.
 //! Where the specification leaves a term open this module fixes it: a refusal
 //! drawn in a step uses the drawn accounts and one unit, and repeated or
@@ -70,6 +70,15 @@ enum Case {
     NoHold,
     HoldTooSmall,
 }
+/// Why the engine refused, as the ledger lists it.
+#[derive(Clone, Copy, PartialEq, Debug)]
+#[repr(u64)]
+enum Reason {
+    None,
+    Funds,
+    Captured,
+    Cancelled,
+}
 /// Debits and credits, posted then pending.
 type Totals = [u64; 4];
 
@@ -84,9 +93,10 @@ struct Row {
     from: usize,
     to: usize,
     amount: u64,
-    // 1 is 2^128 and 2 is 2^128 - 1. Neither fits the amount field.
+    // 1 is 2^96 + 1 and 2 is 2^96. Neither fits the amount field.
     wide: u64,
     pending: u64,
+    reason: Reason,
     accounts: u64,
     journal: u64,
     refused: u64,
@@ -104,7 +114,7 @@ struct Game {
     rows: Vec<Row>,
     open: Vec<Debit>,
     latest: Option<Debit>,
-    resolved: u64,
+    resolved: (u64, Reason),
     totals: [Totals; 5],
     accounts: u64,
     journal: u64,
@@ -129,6 +139,11 @@ impl Game {
         if expect == Expect::Accepted && case != Case::Repeat {
             self.journal += 1;
         }
+        let reason = match case {
+            Case::Overspend | Case::OverspendHold => Reason::Funds,
+            Case::SecondResolution => self.resolved.1,
+            _ => Reason::None,
+        };
         self.rows.push(Row {
             part: self.part,
             step: self.step,
@@ -141,6 +156,7 @@ impl Game {
             amount: d.amount,
             wide,
             pending,
+            reason,
             accounts: self.accounts,
             journal: self.journal,
             refused: self.refused,
@@ -187,7 +203,12 @@ impl Game {
         self.totals[hold.to][3] -= hold.amount;
         self.totals[hold.from][0] += posted;
         self.totals[hold.to][1] += posted;
-        self.resolved = hold.id;
+        let reason = if kind == Kind::Void {
+            Reason::Cancelled
+        } else {
+            Reason::Captured
+        };
+        self.resolved = (hold.id, reason);
         let id = self.id();
         let amount = if kind == Kind::Partial { amount } else { 0 };
         self.push(
@@ -208,7 +229,7 @@ impl Game {
         let d = self.latest.expect("issued funds");
         self.push(d.kind, Case::Repeat, Expect::Accepted, d, 0, 0);
     }
-    /// Sends one instruction that must be refused. Returns its request ID.
+    /// Sends one instruction that must fail. Returns its request ID.
     fn refuse(&mut self, case: Case, from: usize, to: usize, hold: Option<Debit>) -> u64 {
         if case == Case::ChangedAmount {
             let mut d = self.latest.expect("issued funds");
@@ -231,8 +252,11 @@ impl Game {
                 d.kind = Kind::Post;
                 // Request zero is never issued, so it names no hold.
                 if case == Case::SecondResolution {
-                    pending = self.resolved;
+                    pending = self.resolved.0;
                     assert!(pending != 0);
+                    // The ledger keeps this ID, as it does after an overspend.
+                    expect = Expect::Refused;
+                    self.refused += 1;
                 }
             }
             Case::ReducedEqual | Case::ReducedAbove => {
@@ -318,7 +342,11 @@ impl Game {
         let id = self.id();
         self.debit(Kind::Reserve, id, 3, 4, 50);
         self.resolve(0, Kind::Post, 0);
-        free.push(self.refuse(Case::SecondResolution, 0, 0, None));
+        let hold = self.resolved.0;
+        let again = Debit {
+            id: self.refuse(Case::SecondResolution, 0, 0, None),
+            ..NONE
+        };
         let id = self.id();
         self.debit(Kind::Reserve, id, 4, 1, 30);
         self.resolve(0, Kind::Void, 0);
@@ -342,6 +370,13 @@ impl Game {
             self.push(kind, Case::RefusedRepeat, Expect::Refused, d, 0, 0);
             let changed = Debit { amount: 1, ..d };
             self.push(kind, Case::RefusedChange, Expect::Conflict, changed, 0, 0);
+        }
+        // The second capture stays refused, and its ID cannot cancel instead.
+        for (kind, case, expect) in [
+            (Kind::Post, Case::RefusedRepeat, Expect::Refused),
+            (Kind::Void, Case::RefusedChange, Expect::Conflict),
+        ] {
+            self.push(kind, case, expect, again, hold, 0);
         }
     }
     fn act(&mut self, d: [u64; 6]) {
@@ -450,7 +485,7 @@ fn play(seed: u64, game: u32, steps: u32, limit: u64) -> Vec<Row> {
         rows: Vec::new(),
         open: Vec::new(),
         latest: None,
-        resolved: 0,
+        resolved: (0, Reason::None),
         totals: [[0; 4]; 5],
         accounts: 0,
         journal: 0,
@@ -520,6 +555,7 @@ pub extern "C" fn stress_field(row: u32, field: u32) -> u64 {
                 let n = (field - 14) as usize;
                 r.totals[n / 4][n % 4]
             }
+            34 => r.reason as u64,
             _ => u64::MAX,
         }
     })
@@ -557,9 +593,11 @@ mod tests {
                     if !adds {
                         assert_eq!(r.totals, before);
                     }
-                    let new = matches!(r.case, Case::Overspend | Case::OverspendHold);
+                    let overspent = matches!(r.case, Case::Overspend | Case::OverspendHold);
+                    let new = overspent || r.case == Case::SecondResolution;
                     assert_eq!(r.refused, refused + u64::from(new));
-                    if new {
+                    assert_eq!(r.reason != Reason::None, new);
+                    if overspent {
                         let [debits, credits, held, _] = before[r.from];
                         assert_eq!(r.amount, credits - debits - held + 1);
                     }
@@ -638,7 +676,7 @@ mod tests {
         assert!(n > 40);
         assert_eq!(stress_field(n, 0), u64::MAX);
         assert_eq!(stress_field(0, 13), 0);
-        assert_eq!(stress_field(0, 34), u64::MAX);
+        assert_eq!(stress_field(0, 35), u64::MAX);
         // After the first issue the treasury owes it and one participant has it.
         assert_eq!(stress_field(6, 14), ISSUE);
         assert_eq!(stress_field(6, 14 + 4 + 1), ISSUE);

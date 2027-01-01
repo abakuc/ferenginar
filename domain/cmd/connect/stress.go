@@ -134,7 +134,7 @@ func stressPlans(trace []byte) (stressPlan, error) {
 			Games, Steps int
 		}
 	}
-	if d.Decode(&h) != nil || h.Schema != "ferenginar.stress.v2" || h.Mode != "stress" || h.Scale != 7 || h.Config.Limit != stressLimit || h.Config.Games < 2 || h.Config.Games > 8 || h.Config.Steps < 1 || h.Config.Steps > 200 {
+	if d.Decode(&h) != nil || h.Schema != "ferenginar.stress.v3" || h.Mode != "stress" || h.Scale != 7 || h.Config.Limit != stressLimit || h.Config.Games < 2 || h.Config.Games > 8 || h.Config.Steps < 1 || h.Config.Steps > 200 {
 		return stressPlan{}, errors.New("bad stress scope")
 	}
 	p := stressPlan{Seed: h.Config.Seed, Steps: h.Config.Steps, Games: make([][]stressRow, h.Config.Games)}
@@ -394,12 +394,7 @@ func (c *comparison) step(ctx context.Context, game int, r stressRow) error {
 		c.accepted[game] = append(c.accepted[game], v)
 	}
 	if r.Expect == "refused" && r.Case != "refused-repeat" {
-		codes := r.Codes
-		if codes == nil {
-			// In the stress market only a participant ever overspends.
-			codes = []string{"exceeds_credits"}
-		}
-		c.refused[game] = append(c.refused[game], l.Refusal{Instruction: v, Codes: codes})
+		c.refused[game] = append(c.refused[game], l.Refusal{Instruction: v, Codes: r.Codes})
 	}
 	c.last[game] = &r
 	var checks []int

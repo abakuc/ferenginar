@@ -7,7 +7,8 @@ that no account can ever be in minus and approved the
 [Latinum rule](https://github.com/abakuc/latinum/pull/121#issuecomment-8258382035)
 that refuses them.
 
-**Revision 3 is proposed.** Latinum replaced its journal, as its owner
+The owner approved revision 3 on
+[1 January 2027](https://github.com/abakuc/ferenginar/pull/53#issuecomment-8269379893). Latinum replaced its journal, as its owner
 [approved](https://github.com/abakuc/latinum/pull/144#issuecomment-8266955113).
 Two of its answers changed, and this page takes expected answers from Latinum:
 
@@ -15,7 +16,7 @@ Two of its answers changed, and this page takes expected answers from Latinum:
   is now listed with its reason and uses up its request ID.
 - The largest amount is 2^96 units. It was 2^128 - 1.
 
-Until the owner approves revision 3, revision 2 applies. The
+The
 [property market](market.md) and
 [connected execution](connected.md) keep their rules and are not changed.
 
