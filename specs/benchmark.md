@@ -74,8 +74,8 @@ Two questions have a definite answer.
 
 - The providers are local emulators. Times say nothing about real cloud
   services.
-- The host handles one request at a time and holds at most 1024 instructions
-  for a tenant. This does not measure TigerBeetle, which is built for far
+- The run sends one instruction at a time and at most 1024 for a tenant. The
+  ledger itself no longer has that limit. This does not measure TigerBeetle, which is built for far
   larger loads, or concurrent use.
 - Shared runners vary. Three runs show some of that, not all.
 

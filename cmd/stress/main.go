@@ -66,6 +66,7 @@ type row struct {
 	Pending string      `json:"pending,omitempty"`
 	Journal uint64      `json:"journal,omitempty"`
 	Refused uint64      `json:"refused,omitempty"`
+	Codes   []string    `json:"codes,omitempty"`
 	Totals  [][4]string `json:"totals,omitempty"`
 }
 
@@ -74,7 +75,8 @@ var (
 	kinds   = []string{"skip", "ledger", "account", "transfer", "reserve", "post", "partial", "void"}
 	expects = []string{"", "accepted", "conflict", "denied", "refused"}
 	cases   = []string{"ledger", "account", "transfer", "hold", "capture", "reduced", "cancel", "repeat", "changed-amount", "second-resolution", "reduced-equal", "reduced-above", "missing-hold", "same-account", "too-wide", "widest", "over-limit", "other-token", "overspend", "overspend-hold", "refused-repeat", "refused-change", "no-funds", "zero-amount", "no-hold", "hold-too-small"}
-	wide    = []string{"", "340282366920938463463374607431768211456", "340282366920938463463374607431768211455"}
+	wide    = []string{"", "79228162514264337593543950337", "79228162514264337593543950336"}
+	reasons = []string{"", "exceeds_credits", "pending_transfer_already_posted", "pending_transfer_already_voided"}
 )
 
 func digest(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }
@@ -95,7 +97,7 @@ func plan(ctx context.Context, c config, wasm, rules []byte) ([]byte, error) {
 	}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
-	if err := enc.Encode(header{"ferenginar.stress.v2", "stress", revision, digest(wasm), digest(rules), 7, c}); err != nil {
+	if err := enc.Encode(header{"ferenginar.stress.v3", "stress", revision, digest(wasm), digest(rules), 7, c}); err != nil {
 		return nil, err
 	}
 	for g := uint32(1); g <= c.Games; g++ {
@@ -142,6 +144,9 @@ func plan(ctx context.Context, c config, wasm, rules []byte) ([]byte, error) {
 				}
 				r.Journal = get(12)
 				r.Refused = get(13)
+				if code := name(34, reasons); code != "" {
+					r.Codes = []string{code}
+				}
 				accounts := get(11)
 				if accounts > 5 || r.From > 4 || r.To > 4 {
 					return nil, errors.New("invalid stress row")
