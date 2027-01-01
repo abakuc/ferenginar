@@ -19,8 +19,8 @@ import (
 )
 
 // The distribution digest is reviewed separately from the server response.
-const revision = "cbc7ba4515e43a5285de490363cfb96bcc572288"
-const checksum = "6dc529f3b6cc6658ed2b22a956488b2af680a080e78c1a6d175c0937b833b497"
+const revision = "5a7fc42ea2aa45846db9267d183d4ca8e17b2f78"
+const checksum = "2bdc7756d996744d9327eb9b500a1fe53d84cdf52d834ecb5bbe9c018541af6e"
 
 type target struct {
 	url, origin, dir, tokens, profile string

@@ -54,6 +54,10 @@ func newWorld(fault string, tenants ...string) (*world, []refusing) {
 	}
 	return w, desks
 }
+
+// Latinum leaves room for 2^32 of its largest amounts in one total.
+var widest = new(big.Int).Lsh(big.NewInt(1), 96)
+
 func whole(s string) *big.Int { n, _ := new(big.Int).SetString(s, 10); return n }
 func number(name string) int  { return int(name[len(name)-1] - '0') }
 func (b *book) find(id string) *l.Instruction {
@@ -127,7 +131,7 @@ func (d desk) Submit(_ context.Context, v l.Instruction) error {
 		if r.Instruction != v {
 			return refuse(l.ErrConflict)
 		}
-		if w.fault == "reconsiders a refusal" && b.funds(v.Debit).Cmp(whole(v.Amount)) >= 0 {
+		if w.fault == "reconsiders a refusal" && v.Debit != "" && b.funds(v.Debit).Cmp(whole(v.Amount)) >= 0 {
 			break
 		}
 		if w.fault == "lists a refusal twice" {
@@ -171,7 +175,7 @@ func (d desk) Submit(_ context.Context, v l.Instruction) error {
 		return nil
 	case "transfer", "reserve":
 		n := whole(v.Amount)
-		if v.Debit == v.Credit || n.BitLen() > 128 {
+		if v.Debit == v.Credit || n.Cmp(widest) > 0 {
 			return refuse(l.ErrConflict)
 		}
 		limit := whole(stressLimit)
@@ -197,7 +201,8 @@ func (d desk) Submit(_ context.Context, v l.Instruction) error {
 			case "counts refusals in the limit":
 				b.spent.Add(b.spent, n)
 			case "rewrites a refusal":
-				if len(b.refused) > 1 {
+				// The tour repeats the first three, which would show it at once.
+				if len(b.refused) > 2 {
 					b.refused[0].Amount = "7"
 				}
 			}
@@ -245,8 +250,20 @@ func (d desk) Submit(_ context.Context, v l.Instruction) error {
 	}
 	hold := b.find(v.Pending)
 	resolved := slices.ContainsFunc(b.rows, func(r l.Instruction) bool { return r.Pending == v.Pending })
-	if hold == nil || resolved && w.fault != "resolves twice" {
+	if hold == nil {
 		return refuse(l.ErrConflict)
+	}
+	if resolved && w.fault != "resolves twice" {
+		if w.fault == "calls a second capture a conflict" {
+			return l.ErrConflict
+		}
+		voided := slices.ContainsFunc(b.rows, func(r l.Instruction) bool { return r.Pending == v.Pending && r.Kind == "void" })
+		reason := "pending_transfer_already_posted"
+		if voided != (w.fault == "gives the wrong resolution") {
+			reason = "pending_transfer_already_voided"
+		}
+		b.refused = append(b.refused, l.Refusal{Instruction: v, Codes: []string{reason}})
+		return l.ErrRefused
 	}
 	n, posted := whole(hold.Amount), whole(hold.Amount)
 	if v.Kind == "partial" {
@@ -362,6 +379,9 @@ func TestStressCatchesPlantedFaults(t *testing.T) {
 		{"frees refused payments", "refused-change", []int{1, 2, 5}},
 		{"counts refusals in the limit", "transfer", []int{1, 2, 5}},
 		{"rewrites a refusal", "over-limit", []int{5}},
+		// Revision 3, a second capture is refused.
+		{"calls a second capture a conflict", "second-resolution", []int{1, 5}},
+		{"gives the wrong resolution", "second-resolution", []int{5}},
 	} {
 		t.Run(c.fault, func(t *testing.T) {
 			err := compareWorld(p, c.fault, true)
@@ -529,7 +549,7 @@ func TestStressPlanScope(t *testing.T) {
 		{`"steps":32`, `"steps":0`},
 		{`"game":1,"index":1,`, `"game":1,"index":2,`},
 		{`"game":2,"index":0,`, `"game":3,"index":0,`},
-		{`ferenginar.stress.v2`, `ferenginar.market.v1`},
+		{`ferenginar.stress.v3`, `ferenginar.market.v1`},
 	} {
 		if !strings.Contains(string(raw), change[0]) {
 			t.Fatal("fixture lacks", change[0])
